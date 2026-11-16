@@ -1,0 +1,1516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>QI Diagrams — Algorithm Studio</title>
+<!-- system fonts only · no external libraries · PDF is written by hand (see buildPdf) -->
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #f0f2f5; --surface: #ffffff; --border: #d4d8e0; --text: #1a1d23; --muted: #6b7280;
+    --accent: #2563eb; --accent-light: #eff6ff; --danger: #ef4444;
+    --shadow: 0 1px 3px rgba(0,0,0,0.08), 0 4px 12px rgba(0,0,0,0.05);
+    --shadow-lg: 0 4px 16px rgba(0,0,0,0.12);
+  }
+  html, body { height: 100%; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text);
+         display: flex; flex-direction: column; overflow: hidden; font-size: 13px; }
+  button { font: inherit; color: inherit; }
+  .hidden { display: none !important; }
+
+  /* ── TOP BAR (matches Fishbone / Key Driver) ── */
+  .topbar { background: var(--surface); border-bottom: 1px solid var(--border); padding: 10px 18px; display: flex; align-items: center;
+            gap: 12px; flex-wrap: wrap; z-index: 100; box-shadow: 0 1px 8px rgba(0,0,0,0.06); }
+  .topbar h1 { font-family: Georgia, 'Times New Roman', serif; font-size: 17px; white-space: nowrap; }
+  .topbar-sep { width: 1px; height: 24px; background: var(--border); }
+  .ml-auto { margin-left: auto; }
+  .view-group { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .view-btn { padding: 7px 16px; border: none; background: var(--surface); font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; white-space: nowrap; }
+  .view-btn + .view-btn { border-left: 1px solid var(--border); }
+  .view-btn.active { background: #111827; color: #fff; }
+  .view-btn:hover:not(.active) { background: #f3f4f6; color: var(--text); }
+  .toolbar-btn { padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); font-size: 13px; font-weight: 500;
+                 cursor: pointer; white-space: nowrap; transition: all .15s; }
+  .toolbar-btn:hover { background: #f9fafb; border-color: #9ca3af; }
+  .toolbar-btn:disabled { opacity: .4; cursor: default; }
+  .toolbar-btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .toolbar-btn.primary:hover { background: #1d4ed8; }
+  .toolbar-btn.danger { color: var(--danger); border-color: #fca5a5; }
+  .toolbar-btn.danger:hover { background: #fef2f2; }
+  .menu { position: relative; }
+  .menu-panel { display: none; position: absolute; top: calc(100% + 6px); right: 0; background: var(--surface); border: 1px solid var(--border);
+                border-radius: 10px; box-shadow: var(--shadow-lg); padding: 6px; min-width: 270px; z-index: 150; }
+  .menu.open .menu-panel { display: block; }
+  .menu-item { display: block; width: 100%; padding: 9px 10px; border: none; background: none; font-size: 13px; text-align: left; border-radius: 6px; cursor: pointer; }
+  .menu-item:hover { background: var(--accent-light); color: var(--accent); }
+  .menu-item .mi-sub { display: block; font-size: 11px; color: var(--muted); margin-top: 1px; }
+  .menu-item:hover .mi-sub { color: var(--accent); }
+  .menu-item.danger { color: var(--danger); } .menu-item.danger:hover { background: #fef2f2; }
+  .menu-divider { height: 1px; background: var(--border); margin: 5px 4px; }
+  .title-input { border: 1px solid transparent; border-radius: 6px; padding: 5px 8px; font: inherit; font-size: 13px; font-weight: 600; width: 220px; background: transparent; }
+  .title-input:hover { border-color: var(--border); } .title-input:focus { border-color: var(--accent); outline: none; background: #fff; }
+
+  /* ── WORKSPACE ── */
+  .workspace { flex: 1; display: flex; min-height: 0; }
+  .rail { width: 112px; flex: none; background: var(--surface); border-right: 1px solid var(--border); padding: 10px 8px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+  .rail h4 { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 6px 2px 0; font-weight: 700; }
+  .pal-btn { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 7px 4px 6px; border: 1px solid var(--border); background: #fff;
+             border-radius: 8px; cursor: pointer; font-size: 11px; font-weight: 600; color: #374151; text-align: center; line-height: 1.15; }
+  .pal-btn:hover { border-color: var(--accent); background: var(--accent-light); color: var(--accent); }
+  .pal-btn svg { display: block; }
+  .rail .tip { font-size: 10.5px; color: var(--muted); line-height: 1.4; margin-top: 6px; }
+
+  .stage { flex: 1; position: relative; overflow: hidden; background: #dfe3ea; min-width: 0; touch-action: none; }
+  #cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; user-select: none; -webkit-user-select: none; }
+  #cv.pan { cursor: grab; } #cv.panning { cursor: grabbing; }
+  .hint { position: absolute; left: 12px; top: 10px; background: rgba(255,255,255,.92); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px;
+          font-size: 11.5px; color: var(--muted); box-shadow: var(--shadow); pointer-events: none; max-width: 70%; }
+  .hint b { color: var(--accent); font-weight: 600; }
+  .hint { padding-right: 32px; }
+  .hint-x { position: absolute; right: 6px; top: 6px; width: 20px; height: 20px; border: none; background: transparent; border-radius: 50%; cursor: pointer; color: var(--muted); font-size: 12px; line-height: 1; pointer-events: auto; }
+  .hint-x:hover { background: #e5e7eb; color: var(--text); }
+  .zoom { position: absolute; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 2px; background: #fff; border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); padding: 3px; }
+  .zoom button { border: none; background: none; width: 28px; height: 26px; border-radius: 5px; cursor: pointer; font-size: 15px; }
+  .zoom button:hover { background: #f3f4f6; }
+  .zoom span { min-width: 44px; text-align: center; font-size: 12px; font-weight: 600; }
+  .undo-redo { position: absolute; left: 12px; bottom: 12px; display: flex; gap: 4px; }
+
+  /* text editor overlay */
+  #editor { position: absolute; z-index: 20; outline: 2px solid var(--accent); outline-offset: 3px; background: transparent; border-radius: 2px; min-height: 1em;
+            white-space: pre-wrap; word-break: break-word; transform-origin: 0 0; font-family: Helvetica, Arial, sans-serif; font-kerning: none; caret-color: currentColor; }
+  #editor a { text-decoration: underline; color: inherit; }
+  #editor.heading > div:first-child { font-weight: 700; font-size: 1.2em; }
+  #editbar { position: absolute; z-index: 30; display: flex; gap: 3px; background: #111827; padding: 4px; border-radius: 8px; box-shadow: var(--shadow-lg); align-items: center; }
+  #editbar button { border: none; background: transparent; color: #e5e7eb; min-width: 28px; height: 26px; border-radius: 5px; cursor: pointer; font-size: 13px; padding: 0 7px; }
+  #editbar button:hover { background: #374151; }
+  #editbar .sep { width: 1px; height: 16px; background: #4b5563; margin: 0 2px; }
+  #editbar input { border: 1px solid #4b5563; background: #1f2937; color: #fff; border-radius: 5px; height: 26px; padding: 0 8px; font-size: 12px; width: 230px; }
+  #editbar .hint2 { color: #9ca3af; font-size: 11px; padding: 0 6px; }
+  #qmenu { position: fixed; z-index: 200; background: #fff; border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-lg); padding: 5px; min-width: 190px; }
+  #qmenu .qh { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 5px 8px 3px; font-weight: 700; }
+  #qmenu button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 8px; border: none; background: none; border-radius: 6px; cursor: pointer; text-align: left; font-size: 13px; }
+  #qmenu button:hover { background: var(--accent-light); color: var(--accent); }
+
+  /* inspector */
+  .insp { width: 296px; flex: none; background: var(--surface); border-left: 1px solid var(--border); overflow-y: auto; padding: 14px; }
+  .insp h3 { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 2px 0 10px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; }
+  .insp h3 small { text-transform: none; letter-spacing: 0; font-weight: 500; }
+  .sect { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 14px; }
+  .fld { margin-bottom: 10px; }
+  .fld > label { display: block; font-size: 11.5px; color: var(--muted); font-weight: 600; margin-bottom: 4px; }
+  .fld input[type=text], .fld input[type=number], .fld select, .fld textarea { width: 100%; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; font: inherit; font-size: 13px; background: #fff; }
+  .fld input:focus, .fld select:focus, .fld textarea:focus { outline: none; border-color: var(--accent); }
+  .row { display: flex; gap: 8px; } .row > * { flex: 1; min-width: 0; }
+  .sw-row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .sw { width: 20px; height: 20px; border-radius: 5px; border: 1px solid rgba(0,0,0,.18); cursor: pointer; padding: 0; font-size: 11px; line-height: 1; color: #6b7280; background: #fff; }
+  .sw.on { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .sw-pick { width: 26px; height: 22px; border: 1px solid var(--border); border-radius: 5px; padding: 0; background: none; cursor: pointer; }
+  .seg { display: flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+  .seg button { flex: 1; padding: 5px 0; border: none; background: #fff; cursor: pointer; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button.on { background: #111827; color: #fff; }
+  .btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .small-btn { padding: 5px 10px; border: 1px solid var(--border); background: #fff; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: 500; }
+  .small-btn:hover { border-color: #9ca3af; background: #f9fafb; }
+  .small-btn.danger { color: var(--danger); border-color: #fca5a5; } .small-btn.danger:hover { background: #fef2f2; }
+  .note { font-size: 11.5px; color: var(--muted); line-height: 1.45; }
+  .note b { color: var(--text); }
+  .chk { display: flex; align-items: center; gap: 7px; font-size: 13px; margin-bottom: 8px; cursor: pointer; }
+  details.ty { border: 1px solid var(--border); border-radius: 8px; margin-bottom: 6px; background: #fff; }
+  details.ty > summary { cursor: pointer; padding: 7px 9px; font-weight: 600; display: flex; align-items: center; gap: 8px; list-style: none; }
+  details.ty > summary::-webkit-details-marker { display: none; }
+  details.ty[open] > summary { border-bottom: 1px solid var(--border); }
+  details.ty .inner { padding: 10px 9px 2px; }
+  .chip { width: 26px; height: 16px; border-radius: 4px; border: 1px solid rgba(0,0,0,.2); flex: none; }
+
+  /* page thumbnails (left strip, like PowerPoint) */
+  .thumbs { width: 168px; flex: none; background: #eef0f4; border-right: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
+  .thumbs-list { flex: 1; overflow-y: auto; padding: 10px 8px 6px; }
+  .th { display: flex; gap: 6px; padding: 6px 4px; border-radius: 8px; cursor: pointer; position: relative; }
+  .th:hover { background: rgba(37,99,235,.07); }
+  .th .num { width: 16px; flex: none; text-align: right; font-size: 11px; font-weight: 700; color: var(--muted); padding-top: 2px; }
+  .th .frame { flex: 1; min-width: 0; border: 2px solid #c3c9d4; border-radius: 4px; background: #fff; overflow: hidden; line-height: 0; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .th .frame svg { display: block; width: 100%; height: auto; }
+  .th.active { background: rgba(37,99,235,.12); }
+  .th.active .frame { border-color: var(--accent); } .th.active .num { color: var(--accent); }
+  .th .nm { position: absolute; left: 26px; right: 6px; bottom: 8px; font-size: 10px; font-weight: 600; color: #fff; background: rgba(17,24,39,.72); border-radius: 4px; padding: 1px 5px;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.5; opacity: 0; transition: opacity .12s; pointer-events: none; }
+  .th:hover .nm, .th.active .nm { opacity: 1; }
+  .th.dropb::before, .th.dropa::after { content: ''; position: absolute; left: 22px; right: 4px; height: 3px; background: var(--accent); border-radius: 2px; }
+  .th.dropb::before { top: -2px; } .th.dropa::after { bottom: -2px; }
+  .th.dragging { opacity: .4; }
+  .thumbs-foot { padding: 8px; border-top: 1px solid var(--border); background: #e6e9ef; }
+  .thumbs-foot button { width: 100%; padding: 7px 0; border: 1px dashed #9ca3af; border-radius: 7px; background: #fff; cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+  .thumbs-foot button:hover { color: var(--accent); border-color: var(--accent); }
+
+  #toast { position: fixed; bottom: 60px; left: 50%; transform: translateX(-50%) translateY(20px); background: #111827; color: #fff; padding: 10px 18px; border-radius: 8px;
+           font-size: 13px; font-weight: 500; box-shadow: var(--shadow-lg); opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 400; max-width: 80vw; text-align: center; }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .modal-bg { position: fixed; inset: 0; background: rgba(17,24,39,.45); z-index: 300; display: flex; align-items: center; justify-content: center; }
+  .modal { background: #fff; border-radius: 12px; padding: 22px; width: min(440px, 92vw); box-shadow: var(--shadow-lg); }
+  .modal h2 { font-size: 16px; margin-bottom: 8px; font-family: Georgia, serif; }
+  .modal p { color: var(--muted); line-height: 1.5; margin-bottom: 16px; }
+  .modal .btns { display: flex; gap: 8px; justify-content: flex-end; }
+  .dropzone { position: fixed; inset: 0; z-index: 350; background: rgba(37,99,235,.15); border: 4px dashed var(--accent); display: none; align-items: center; justify-content: center;
+              font-size: 22px; font-weight: 700; color: var(--accent); pointer-events: none; }
+  .dropzone.on { display: flex; }
+  @media (max-width: 900px) { .insp { width: 250px; } .rail { width: 92px; } .thumbs { width: 128px; } }
+</style>
+</head>
+<body>
+
+<!-- ══════════ TOP BAR ══════════ -->
+<div class="topbar">
+  <h1>QI Diagrams</h1>
+  <div class="view-group">
+    <button class="view-btn" onclick="goQI('fishbone')">🐟 Fishbone</button>
+    <button class="view-btn" onclick="goQI('kdd')">📊 Key Driver</button>
+    <button class="view-btn active">🔀 Algorithm</button>
+  </div>
+  <div class="topbar-sep"></div>
+  <input class="title-input" id="proj-title" title="Algorithm name (also the PDF file name)" spellcheck="false">
+  <div class="ml-auto"></div>
+  <button class="toolbar-btn" id="btn-undo" onclick="undo()" title="Undo (⌘Z)">↶ Undo</button>
+  <button class="toolbar-btn" id="btn-redo" onclick="redo()" title="Redo (⇧⌘Z)">↷ Redo</button>
+  <div class="menu" id="file-menu">
+    <button class="toolbar-btn" onclick="toggleMenu(event)">💾 File ▾</button>
+    <div class="menu-panel">
+      <button class="menu-item" onclick="openFileDialog()">📂 Open PDF or project…<span class="mi-sub">Re-open a PDF made here and keep editing — drag &amp; drop works too</span></button>
+      <button class="menu-item" onclick="saveJSON()">⬇ Save project file (.json)<span class="mi-sub">A small backup of every page and style</span></button>
+      <button class="menu-item" onclick="exportPNG()">🖼 Export this page as PNG</button>
+      <button class="menu-item" onclick="showHint()">💡 Show the tips banner</button>
+      <div class="menu-divider"></div>
+      <button class="menu-item" onclick="loadVatExample()">🩺 Load VAT Resource Algorithm<span class="mi-sub">The example imported from your PowerPoint</span></button>
+      <button class="menu-item danger" onclick="newBlank()">🗑 New blank algorithm</button>
+    </div>
+  </div>
+  <button class="toolbar-btn primary" onclick="exportPDF()">⬇ Export PDF</button>
+  <input type="file" id="file-input" accept=".pdf,.json,application/pdf,application/json" style="display:none">
+</div>
+
+<div class="workspace">
+  <!-- page thumbnails -->
+  <div class="thumbs"><div class="thumbs-list" id="thumbs"></div><div class="thumbs-foot"><button onclick="addPage()">＋ New page</button></div></div>
+
+  <!-- palette -->
+  <div class="rail" id="rail"></div>
+
+  <!-- canvas -->
+  <div class="stage" id="stage">
+    <svg id="cv" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="rgba(0,0,0,.14)"/></pattern>
+        <filter id="pgshadow" x="-5%" y="-5%" width="110%" height="110%"><feDropShadow dx="0" dy="3" stdDeviation="6" flood-color="#000" flood-opacity=".18"/></filter>
+      </defs>
+      <g id="world"><g id="pagebg"></g><g id="content"></g><g id="ov"></g></g>
+    </svg>
+    <div class="hint" id="hint"><button class="hint-x" onclick="dismissHint()" title="Hide this tip (bring it back from the File menu)" aria-label="Dismiss tip">✕</button><b>Double-click</b> a box to edit · hover a box and drag from a <b>dot</b> to connect · <b>Space + drag</b> pans · <b>⌘/Ctrl + scroll</b> zooms</div>
+    <div class="zoom"><button onclick="zoomBy(1/1.2)" title="Zoom out">−</button><span id="zoom-val">100%</span><button onclick="zoomBy(1.2)" title="Zoom in">+</button><button onclick="fitView()" title="Fit page" style="width:auto;padding:0 8px;font-size:12px;font-weight:600">Fit</button></div>
+    <div id="pbadge" class="hidden" style="position:absolute;right:12px;top:10px;background:#fff7ed;border:1px solid #fdba74;color:#9a3412;border-radius:8px;padding:6px 10px;font-size:12px;box-shadow:var(--shadow);pointer-events:none"></div>
+    <div id="editbar" class="hidden"></div>
+    <div id="editor" class="hidden" contenteditable="true" spellcheck="true"></div>
+  </div>
+
+  <!-- inspector -->
+  <div class="insp" id="insp"></div>
+</div>
+
+<div id="toast"></div>
+<div class="dropzone" id="dropzone">Drop a PDF or project file to open it</div>
+
+<script>
+'use strict';
+/* ═══════════════════════════════════════════════════════════════════════════
+   ALGORITHM STUDIO
+   Model  : project { pages:[{nodes,edges,legend,bg}], style:{types,edge} }
+            Global style (types / edge / page size) applies to EVERY page.
+   Layout : one text engine (Helvetica metrics) is used for the editor, the PNG
+            and the PDF, so what you see is exactly what prints.
+   Scene  : buildScene() turns a page into drawing primitives; the SVG editor and
+            the PDF writer both just paint those primitives.
+═══════════════════════════════════════════════════════════════════════════ */
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const r1 = v => Math.round(v * 100) / 100;
+let _uid = 0;
+const uid = p => p + Date.now().toString(36).slice(-4) + (++_uid).toString(36) + Math.random().toString(36).slice(2, 4);
+
+/* ── colour helpers ── */
+function hex2rgb(h) { h = String(h).replace('#', ''); if (h.length === 3) h = h.split('').map(c => c + c).join(''); const n = parseInt(h, 16) || 0; return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+function lum(h) { const [r, g, b] = hex2rgb(h).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * r + .7152 * g + .0722 * b; }
+const isDark = h => lum(h) < 0.35;
+function normCol(c) { if (!c || c === 'none') return c || 'none'; c = String(c).trim(); if (/^#[0-9a-f]{3}$/i.test(c)) c = '#' + c.slice(1).split('').map(x => x + x).join(''); return /^#[0-9a-f]{6}$/i.test(c) ? c.toUpperCase() : '#000000'; }
+
+/* ═══════════════ DEFAULTS ═══════════════ */
+const SIZES = {
+  'letter-p': { w: 816,  h: 1056, label: 'US Letter · portrait' },
+  'letter-l': { w: 1056, h: 816,  label: 'US Letter · landscape' },
+  'a4-p':     { w: 794,  h: 1123, label: 'A4 · portrait' },
+  'a4-l':     { w: 1123, h: 794,  label: 'A4 · landscape' },
+  'wide':     { w: 1280, h: 720,  label: 'Widescreen 16:9' },
+};
+function paper(proj) { proj = proj || P; if (proj.size === 'custom' && proj.custom) return { w: proj.custom.w, h: proj.custom.h }; return SIZES[proj.size] || SIZES['letter-p']; }
+/* A page can have a larger WORKING area than the paper. Everything is scaled by k (and centred) when printed / exported. */
+function area(pg, proj) {
+  proj = proj || P; const p = paper(proj), cw = Math.max(p.w, pg.cw || p.w), ch = Math.max(p.h, pg.ch || p.h), k = Math.min(p.w / cw, p.h / ch);
+  return { pw: p.w, ph: p.h, cw, ch, k, ox: (p.w - cw * k) / 2, oy: (p.h - ch * k) / 2 };
+}
+const PT = 0.75;                // 1 canvas unit = 0.75 pt  (816px → 612pt = 8.5in)
+
+function defaultStyle() {
+  const T = (o) => Object.assign({ stroke: 'none', bold: false, align: 'center', minH: 52, padX: 14, padY: 10, legend: false, shape: 'rect', hc: '#B5641A' }, o);
+  return {
+    lh: 1.28,
+    edge: { color: '#026B77', width: 2, arrow: true },
+    types: {
+      start:    T({ label: 'Start / End', fill: '#026B77', stroke: '#026B77', tc: '#FFFFFF', fs: 17, w: 300, shape: 'round', bold: true, minH: 58, legend: true }),
+      decision: T({ label: 'Decision',    fill: '#FFFFFF', stroke: '#026B77', tc: '#026B77', fs: 14, w: 296, shape: 'diamond', bold: true, minH: 96, legend: true, padX: 0, padY: 0 }),
+      action:   T({ label: 'Action',      fill: '#DDF1ED', stroke: '#8FD4C8', tc: '#0B3B3F', fs: 13.5, w: 300, shape: 'rect', minH: 52, legend: true }),
+      consult:  T({ label: 'Consult VAT', fill: '#12557A', stroke: '#12557A', tc: '#FFFFFF', fs: 13.5, w: 300, shape: 'round', minH: 52, legend: true }),
+      resolved: T({ label: 'Resolved',    fill: '#2E7D32', stroke: '#2E7D32', tc: '#FFFFFF', fs: 17, w: 300, shape: 'round', bold: true, minH: 58, legend: true }),
+      card:     T({ label: 'Card',        fill: '#FFF7EC', stroke: '#E8912B', tc: '#0B3B3F', fs: 14, w: 340, shape: 'round', align: 'left', heading: true, hc: '#B5641A', minH: 60, padX: 18, padY: 14 }),
+      panel:    T({ label: 'Panel',       fill: '#0C4A52', stroke: '#0C4A52', tc: '#DCEFEB', fs: 15, w: 420, shape: 'round', align: 'left', heading: true, hc: '#8FD4C8', minH: 60, padX: 22, padY: 16 }),
+      text:     T({ label: 'Text',        fill: 'none',    stroke: 'none',    tc: '#0B3B3F', fs: 14, w: 300, shape: 'none', align: 'left', minH: 0, padX: 0, padY: 2 }),
+      title:    T({ label: 'Title',       fill: 'none',    stroke: 'none',    tc: '#026B77', fs: 31, w: 730, shape: 'none', align: 'left', bold: true, minH: 0, padX: 0, padY: 2 }),
+    },
+  };
+}
+const TYPE_ORDER = ['start', 'decision', 'action', 'consult', 'resolved', 'card', 'panel', 'text', 'title'];
+const FLOW_TYPES = ['start', 'decision', 'action', 'consult', 'resolved'];
+const DEFAULT_TEXT = {
+  start: [{ t: 'Start' }], decision: [{ t: 'Decision question?' }], action: [{ t: 'Action to take' }],
+  consult: [{ t: 'Consult', b: 1 }, { t: ' — add detail here' }], resolved: [{ t: 'Resolved ✓' }],
+  card: [{ t: 'Heading\nDetails go here.' }], panel: [{ t: 'Heading\nDetails go here.' }], text: [{ t: 'Text' }], title: [{ t: 'Page title' }],
+};
+const SWATCHES = ['#026B77', '#0B3B3F', '#12557A', '#2E7D32', '#8FD4C8', '#DDF1ED', '#FFF7EC', '#E8912B', '#B5641A', '#FFFFFF', '#111827', '#6B7280', '#D92D20', '#7C3AED'];
+
+function blankProject() {
+  return { app: 'algorithm-studio', v: 1, title: 'Untitled algorithm', size: 'letter-p', style: defaultStyle(),
+           pages: [{ id: uid('p'), name: 'Page 1', bg: '#FFFFFF', nodes: [], edges: [], legend: { show: false, x: 60, y: 100 } }] };
+}
+function migrate(p) {
+  if (!p || !Array.isArray(p.pages) || !p.pages.length) throw new Error('not a project');
+  const d = defaultStyle();
+  p.app = 'algorithm-studio'; p.v = 1; p.title = p.title || 'Untitled algorithm';
+  if (p.size === 'custom') { const c = p.custom || {}; p.custom = { w: clamp(+c.w || 816, 192, 5000), h: clamp(+c.h || 1056, 192, 5000) }; } else if (!SIZES[p.size]) p.size = 'letter-p';
+  p.unit = p.unit === 'mm' ? 'mm' : 'in';
+  p.style = p.style || {}; p.style.lh = p.style.lh || d.lh; p.style.edge = Object.assign({}, d.edge, p.style.edge || {});
+  p.style.types = p.style.types || {};
+  for (const k of Object.keys(d.types)) p.style.types[k] = Object.assign({}, d.types[k], p.style.types[k] || {});
+  p.pages.forEach(pg => {
+    pg.id = pg.id || uid('p'); pg.name = pg.name || 'Page'; pg.bg = pg.bg || '#FFFFFF'; pg.nodes = pg.nodes || []; pg.edges = pg.edges || [];
+    pg.legend = Object.assign({ show: false, x: 60, y: 100 }, pg.legend || {});
+    if (pg.cw) pg.cw = clamp(+pg.cw || 0, 100, 20000); if (pg.ch) pg.ch = clamp(+pg.ch || 0, 100, 20000);
+    pg.nodes.forEach(n => { n.id = n.id || uid('n'); if (!p.style.types[n.type]) n.type = 'action'; if (!Array.isArray(n.text)) n.text = [{ t: String(n.text || '') }]; });
+    pg.edges.forEach(e => { e.id = e.id || uid('e'); });
+  });
+  return p;
+}
+
+/* ═══════════════ STATE ═══════════════ */
+let P = null;                 // current project
+let cur = 0;                  // current page index
+let sel = { nodes: [], edge: null, legend: false };
+let view = { tx: 40, ty: 40, k: 1 };
+const viewMemo = {};          // per-page view
+let hoverId = null, editing = null, drag = null, spaceDown = false, guides = [];
+let clipboard = null;
+const page = () => P.pages[cur];
+const findNode = (pg, id) => pg.nodes.find(n => n.id === id);
+const selNodes = () => sel.nodes.map(id => findNode(page(), id)).filter(Boolean);
+
+/* ═══════════════ TEXT ENGINE (Helvetica metrics) ═══════════════ */
+// glyph widths for ASCII 32..126 (Adobe Helvetica / Helvetica-Bold AFM, per 1000 em)
+const W_R = [278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
+const W_B = [278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584];
+const SPECIAL_W = { '–':[556,556], '—':[1000,1000], '•':[350,350], '‘':[222,278], '’':[222,278], '“':[333,500], '”':[333,500], '…':[1000,1000], '°':[400,400], '±':[584,584],
+  '×':[584,584], '·':[278,278], '™':[1000,1000], '©':[737,737], '®':[737,737], ' ':[278,278], '✓':[800,800], '✔':[800,800] };
+function cw(ch, b) { const c = ch.charCodeAt(0); if (c >= 32 && c <= 126) return (b ? W_B : W_R)[c - 32]; const s = SPECIAL_W[ch]; if (s) return s[b ? 1 : 0]; return b ? 611 : 556; }
+function tw(str, b, size) { let w = 0; for (const ch of str) w += cw(ch, b); return w * size / 1000; }
+
+/* runs: [{t, b?:0|1 (only when it differs from the type's default), i?:1, u?:url}]   '\n' = new paragraph */
+function layoutText(runs, o) {
+  const paras = [[]];
+  for (const r of runs) String(r.t).split('\n').forEach((p, i) => { if (i > 0) paras.push([]); if (p !== '') paras[paras.length - 1].push({ t: p, b: r.b, i: r.i, u: r.u }); });
+  const lines = [];
+  paras.forEach((items, pi) => {
+    const head = !!o.heading && pi === 0, size = head ? o.hfs : o.fs, lh = size * o.lh;
+    const toks = [];
+    items.forEach(it => {
+      const bold = head ? true : (it.b === undefined ? !!o.bold : !!it.b);
+      (it.t.match(/\s+|\S+/g) || []).forEach(w => toks.push({ t: w, sp: /^\s/.test(w), b: bold, i: !!it.i, u: it.u || null, w: tw(w, bold, size) }));
+    });
+    let line = [], lw = 0;
+    const flush = () => { while (line.length && line[line.length - 1].sp) lw -= line.pop().w; lines.push({ toks: line, w: lw, size, lh, head }); line = []; lw = 0; };
+    for (const tk of toks) {
+      if (tk.sp) { if (line.length) { line.push(tk); lw += tk.w; } continue; }
+      if (lw + tk.w > o.width + 0.01 && line.length) flush();
+      if (tk.w > o.width + 0.01) {                       // a single word wider than the box: break it
+        let cur = '';
+        for (const ch of tk.t) { if (tw(cur + ch, tk.b, size) > o.width && cur) { line.push({ ...tk, t: cur, w: tw(cur, tk.b, size) }); lw += tw(cur, tk.b, size); flush(); cur = ''; } cur += ch; }
+        if (cur) { line.push({ ...tk, t: cur, w: tw(cur, tk.b, size) }); lw += tw(cur, tk.b, size); }
+        continue;
+      }
+      line.push(tk); lw += tk.w;
+    }
+    flush();
+  });
+  let y = 0;
+  lines.forEach(L => {
+    L.y = y; y += L.lh; L.base = L.y + L.lh / 2 + L.size * 0.34;
+    const x0 = o.align === 'center' ? (o.width - L.w) / 2 : o.align === 'right' ? o.width - L.w : 0;
+    L.segs = []; let x = x0;
+    L.toks.forEach(tk => {
+      const last = L.segs[L.segs.length - 1];
+      if (last && last.b === tk.b && last.i === tk.i && last.u === tk.u) { last.t += tk.t; last.w += tk.w; }
+      else L.segs.push({ t: tk.t, b: tk.b, i: tk.i, u: tk.u, x, w: tk.w });
+      x += tk.w;
+    });
+  });
+  return { lines, height: y, width: o.width };
+}
+
+/* ═══════════════ GEOMETRY ═══════════════ */
+let bc = new Map();                       // per-render box cache
+function styleOf(n) {
+  const t = P.style.types[n.type] || P.style.types.action;
+  return { ...t, fill: n.fill ?? t.fill, stroke: n.stroke ?? t.stroke, tc: n.tc ?? t.tc, fs: n.fs ?? t.fs, shape: n.shape ?? t.shape, align: n.al ?? t.align, w: n.w ?? t.w, minH: n.mh ?? t.minH, heading: n.hd !== undefined ? !!n.hd : t.heading };
+}
+function nodeBox(n) {
+  let b = bc.get(n.id); if (b) return b;
+  const st = styleOf(n), w = st.w, diamond = st.shape === 'diamond';
+  const twid = diamond ? w * 0.64 - 2 : Math.max(20, w - 2 * st.padX);
+  const lay = layoutText(n.text, { width: twid, fs: st.fs, bold: st.bold, align: st.align, heading: st.heading, hfs: st.fs * 1.2, lh: P.style.lh });
+  const h = diamond ? Math.max(st.minH, lay.height * 2.3 + 4) : Math.max(st.minH, lay.height + 2 * st.padY);
+  b = { x: n.x, y: n.y, w, h, st, lay, tx: n.x + (w - twid) / 2, ty: n.y + (h - lay.height) / 2, twid };
+  bc.set(n.id, b); return b;
+}
+const anchor = (b, s) => s === 't' ? [b.x + b.w / 2, b.y] : s === 'r' ? [b.x + b.w, b.y + b.h / 2] : s === 'b' ? [b.x + b.w / 2, b.y + b.h] : [b.x, b.y + b.h / 2];
+const DIR = { t: [0, -1], r: [1, 0], b: [0, 1], l: [-1, 0] };
+function sideToward(box, p) {
+  const cx = box.w !== undefined ? box.x + box.w / 2 : box.x, cy = box.w !== undefined ? box.y + box.h / 2 : box.y;
+  const hw = box.w !== undefined ? box.w / 2 : 1, hh = box.w !== undefined ? box.h / 2 : 1;
+  const dx = (p[0] - cx) / hw, dy = (p[1] - cy) / hh;
+  return Math.abs(dy) >= Math.abs(dx) ? (dy > 0 ? 'b' : 't') : (dx > 0 ? 'r' : 'l');
+}
+const isFree = v => v && typeof v === 'object';
+
+/* resolve both ends of an edge → {a,b,fs,ts} or null */
+function endsOf(pg, e) {
+  const fN = isFree(e.from) ? null : findNode(pg, e.from), tN = isFree(e.to) ? null : findNode(pg, e.to);
+  if ((!isFree(e.from) && !fN) || (!isFree(e.to) && !tN)) return null;
+  const fB = fN && nodeBox(fN), tB = tN && nodeBox(tN);
+  const fc = fB ? [fB.x + fB.w / 2, fB.y + fB.h / 2] : [e.from.x, e.from.y], tc = tB ? [tB.x + tB.w / 2, tB.y + tB.h / 2] : [e.to.x, e.to.y];
+  const fs = e.fs || sideToward(fB || { x: fc[0], y: fc[1] }, tc);
+  const a = fB ? anchor(fB, fs) : fc;
+  const ts = e.ts || sideToward(tB || { x: tc[0], y: tc[1] }, a);
+  let b = tB ? anchor(tB, ts) : tc, A = a;
+  // facing sides whose boxes overlap in range → run the arrow straight instead of jogging
+  if (fB && tB && fs !== ts) {
+    const horiz = (fs === 'r' && ts === 'l') || (fs === 'l' && ts === 'r'), vert = (fs === 'b' && ts === 't') || (fs === 't' && ts === 'b'), m = 10;
+    if (horiz) {
+      if (fB.st.shape !== 'diamond' && tB.st.shape !== 'diamond') { const lo = Math.max(fB.y, tB.y) + m, hi = Math.min(fB.y + fB.h, tB.y + tB.h) - m; if (lo <= hi) { const y = clamp((a[1] + b[1]) / 2, lo, hi); A = [a[0], y]; b = [b[0], y]; } }
+      else if (tB.st.shape !== 'diamond' && a[1] > tB.y + m && a[1] < tB.y + tB.h - m) b = [b[0], a[1]];
+      else if (fB.st.shape !== 'diamond' && b[1] > fB.y + m && b[1] < fB.y + fB.h - m) A = [a[0], b[1]];
+    } else if (vert) {
+      if (fB.st.shape !== 'diamond' && tB.st.shape !== 'diamond') { const lo = Math.max(fB.x, tB.x) + m, hi = Math.min(fB.x + fB.w, tB.x + tB.w) - m; if (lo <= hi) { const x = clamp((a[0] + b[0]) / 2, lo, hi); A = [x, a[1]]; b = [x, b[1]]; } }
+      else if (tB.st.shape !== 'diamond' && a[0] > tB.x + m && a[0] < tB.x + tB.w - m) b = [a[0], b[1]];
+      else if (fB.st.shape !== 'diamond' && b[0] > fB.x + m && b[0] < fB.x + fB.w - m) A = [b[0], a[1]];
+    }
+  }
+  return { a: A, b, fs, ts, fB, tB };
+}
+function cleanPts(p) {
+  const o = [];
+  p.forEach(q => { if (!o.length || Math.hypot(q[0] - o[o.length - 1][0], q[1] - o[o.length - 1][1]) > 0.4) o.push(q); });
+  for (let i = o.length - 2; i > 0; i--) { const a = o[i - 1], b = o[i], c = o[i + 1]; if ((Math.abs(a[0] - b[0]) < .4 && Math.abs(b[0] - c[0]) < .4) || (Math.abs(a[1] - b[1]) < .4 && Math.abs(b[1] - c[1]) < .4)) o.splice(i, 1); }
+  return o;
+}
+function segHitsBox(p, q, B) {                      // does an axis-aligned segment pass through the box interior?
+  if (!B) return false; const m = 2, x0 = B.x + m, x1 = B.x + B.w - m, y0 = B.y + m, y1 = B.y + B.h - m;
+  return Math.max(Math.min(p[0], q[0]), x0) < Math.min(Math.max(p[0], q[0]), x1) + (p[0] === q[0] ? 0.001 : 0) && Math.max(Math.min(p[1], q[1]), y0) < Math.min(Math.max(p[1], q[1]), y1) + (p[1] === q[1] ? 0.001 : 0)
+    && x1 > x0 && y1 > y0;
+}
+function routeEdge(pg, e) {
+  const E = endsOf(pg, e); if (!E) return null;
+  const { a, b, fs, ts, fB, tB } = E;
+  if (e.style === 'straight') return { pts: cleanPts([a, b]), E };
+  const d1 = DIR[fs], d2 = DIR[ts], S = 26, MIN_LAST = 24;
+  const vert1 = d1[0] === 0, vert2 = d2[0] === 0, mr = e.m == null ? 0.5 : e.m;
+  // near-aligned facing sides: one clean straight line
+  if (d1[0] === -d2[0] && d1[1] === -d2[1]) {
+    const prog = (b[0] - a[0]) * d1[0] + (b[1] - a[1]) * d1[1], lat = vert1 ? Math.abs(a[0] - b[0]) : Math.abs(a[1] - b[1]);
+    if (prog > MIN_LAST && lat < 12) return { pts: cleanPts(vert1 ? [a, [a[0], b[1]]] : [a, [b[0], a[1]]]), E };
+  }
+  const A1 = [a[0] + d1[0] * S, a[1] + d1[1] * S], B1 = [b[0] + d2[0] * S, b[1] + d2[1] * S], mx = (A1[0] + B1[0]) / 2, my = (A1[1] + B1[1]) / 2;
+  const ext = { x0: Math.min(a[0], b[0], fB ? fB.x : 1e9, tB ? tB.x : 1e9), x1: Math.max(a[0], b[0], fB ? fB.x + fB.w : -1e9, tB ? tB.x + tB.w : -1e9), y0: Math.min(a[1], b[1], fB ? fB.y : 1e9, tB ? tB.y : 1e9), y1: Math.max(a[1], b[1], fB ? fB.y + fB.h : -1e9, tB ? tB.y + tB.h : -1e9) };
+  const C = [
+    [a, b], [a, [a[0], b[1]], b], [a, [b[0], a[1]], b],
+    [a, [a[0], a[1] + (b[1] - a[1]) * mr], [b[0], a[1] + (b[1] - a[1]) * mr], b], [a, [a[0] + (b[0] - a[0]) * mr, a[1]], [a[0] + (b[0] - a[0]) * mr, b[1]], b],
+    [a, A1, [A1[0], B1[1]], B1, b], [a, A1, [B1[0], A1[1]], B1, b], [a, A1, [mx, A1[1]], [mx, B1[1]], B1, b], [a, A1, [A1[0], my], [B1[0], my], B1, b],
+    // around the outside
+    [a, A1, [ext.x1 + S, A1[1]], [ext.x1 + S, B1[1]], B1, b], [a, A1, [ext.x0 - S, A1[1]], [ext.x0 - S, B1[1]], B1, b],
+    [a, A1, [A1[0], ext.y1 + S], [B1[0], ext.y1 + S], B1, b], [a, A1, [A1[0], ext.y0 - S], [B1[0], ext.y0 - S], B1, b],
+    [a, A1, [A1[0], ext.y1 + S], [ext.x1 + S, ext.y1 + S], [ext.x1 + S, B1[1]], B1, b], [a, A1, [A1[0], ext.y0 - S], [ext.x0 - S, ext.y0 - S], [ext.x0 - S, B1[1]], B1, b],
+    [a, A1, [ext.x1 + S, A1[1]], [ext.x1 + S, ext.y0 - S], [B1[0], ext.y0 - S], B1, b], [a, A1, [ext.x0 - S, A1[1]], [ext.x0 - S, ext.y1 + S], [B1[0], ext.y1 + S], B1, b],
+  ];
+  let best = null, bestScore = Infinity;
+  C.forEach(raw => {
+    const p = cleanPts(raw); if (p.length < 2) return;
+    // must leave along the chosen side, enter against the target side, and be purely horizontal/vertical
+    let ok = true, score = 0, bends = p.length - 2;
+    for (let i = 1; i < p.length; i++) { const dx = p[i][0] - p[i - 1][0], dy = p[i][1] - p[i - 1][1]; if (Math.abs(dx) > .5 && Math.abs(dy) > .5) { ok = false; break; } score += Math.abs(dx) + Math.abs(dy); }
+    if (!ok) return;
+    const f0 = [p[1][0] - p[0][0], p[1][1] - p[0][1]], l0 = [p[p.length - 1][0] - p[p.length - 2][0], p[p.length - 1][1] - p[p.length - 2][1]];
+    if (f0[0] * d1[0] + f0[1] * d1[1] <= 0.5 && fB) return;
+    if (l0[0] * -d2[0] + l0[1] * -d2[1] <= 0.5 && tB) return;
+    for (let i = 1; i < p.length; i++) { if (segHitsBox(p[i - 1], p[i], fB) && !(i === 1 && false)) { ok = false; break; } if (segHitsBox(p[i - 1], p[i], tB)) { ok = false; break; } }
+    if (!ok) return;
+    const lastLen = Math.hypot(l0[0], l0[1]), firstLen = Math.hypot(f0[0], f0[1]);
+    score += bends * 40; if (lastLen < MIN_LAST) score += 400; if (firstLen < 10 && p.length > 2) score += 150;
+    for (let i = 2; i < p.length - 1; i++) { const sl = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); if (sl < 14) score += 120; }
+    if (score < bestScore) { bestScore = score; best = p; }
+  });
+  if (!best) best = cleanPts([a, A1, [A1[0], B1[1]], B1, b]);
+  return { pts: best, E };
+}
+const polyLen = pts => pts.reduce((s, p, i) => i ? s + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0, 0);
+function pointAt(pts, t) {
+  const L = polyLen(pts); let d = L * t;
+  for (let i = 1; i < pts.length; i++) { const sl = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); if (d <= sl || i === pts.length - 1) { const u = sl ? d / sl : 0; return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * u, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * u]; } d -= sl; }
+  return pts[0];
+}
+function tOfPoint(pts, p) {                      // closest param along polyline (for dragging labels)
+  const L = polyLen(pts) || 1; let best = 1e9, bt = 0.5, acc = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const [x1, y1] = pts[i - 1], [x2, y2] = pts[i], dx = x2 - x1, dy = y2 - y1, sl2 = dx * dx + dy * dy;
+    const u = sl2 ? clamp(((p[0] - x1) * dx + (p[1] - y1) * dy) / sl2, 0, 1) : 0, d = Math.hypot(p[0] - (x1 + dx * u), p[1] - (y1 + dy * u));
+    if (d < best) { best = d; bt = (acc + Math.sqrt(sl2) * u) / L; } acc += Math.sqrt(sl2);
+  }
+  return clamp(bt, 0.08, 0.92);
+}
+/* segments helpers: ['M',x,y] ['L',x,y] ['C',x1,y1,x2,y2,x,y] ['Z'] */
+function roundedPoly(pts, r, tail) {
+  const segs = [['M', pts[0][0], pts[0][1]]];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1], p1 = pts[i], p2 = pts[i + 1];
+    const l1 = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), l2 = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+    const rad = Math.min(r, l1 / 2, (tail && i === pts.length - 2) ? Math.max(0, l2 - tail) : l2 / 2);
+    if (rad < 1) { segs.push(['L', p1[0], p1[1]]); continue; }
+    const u1 = [(p1[0] - p0[0]) / l1, (p1[1] - p0[1]) / l1], u2 = [(p2[0] - p1[0]) / l2, (p2[1] - p1[1]) / l2];
+    const s = [p1[0] - u1[0] * rad, p1[1] - u1[1] * rad], e = [p1[0] + u2[0] * rad, p1[1] + u2[1] * rad], k = 0.5523;
+    segs.push(['L', s[0], s[1]], ['C', s[0] + u1[0] * rad * k, s[1] + u1[1] * rad * k, e[0] - u2[0] * rad * k, e[1] - u2[1] * rad * k, e[0], e[1]]);
+  }
+  const L = pts[pts.length - 1]; segs.push(['L', L[0], L[1]]); return segs;
+}
+function rrSegs(x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2); if (r <= 0) return [['M', x, y], ['L', x + w, y], ['L', x + w, y + h], ['L', x, y + h], ['Z']];
+  const k = r * 0.5523;
+  return [['M', x + r, y], ['L', x + w - r, y], ['C', x + w - r + k, y, x + w, y + r - k, x + w, y + r], ['L', x + w, y + h - r], ['C', x + w, y + h - r + k, x + w - r + k, y + h, x + w - r, y + h],
+          ['L', x + r, y + h], ['C', x + r - k, y + h, x, y + h - r + k, x, y + h - r], ['L', x, y + r], ['C', x, y + r - k, x + r - k, y, x + r, y], ['Z']];
+}
+function shapeSegs(shape, x, y, w, h) {
+  if (shape === 'diamond') return [['M', x + w / 2, y], ['L', x + w, y + h / 2], ['L', x + w / 2, y + h], ['L', x, y + h / 2], ['Z']];
+  if (shape === 'round') return rrSegs(x, y, w, h, Math.min(14, h / 2));
+  if (shape === 'pill') return rrSegs(x, y, w, h, h / 2);
+  if (shape === 'rect') return rrSegs(x, y, w, h, 3);
+  return null;
+}
+const segsToSvg = segs => segs.map(s => s[0] === 'Z' ? 'Z' : s[0] + s.slice(1).map(r1).join(' ')).join(' ');
+
+/* ═══════════════ SCENE (drawing primitives shared by SVG + PDF) ═══════════════ */
+const linkColor = bg => isDark(bg) ? '#9BD3FF' : '#1D5FC1';
+const ctext = bg => isDark(bg) ? '#DCEFEB' : '#0B3B3F';
+function textPrims(lay, x0, y0, color, linkCol, links, hc) {
+  const out = [];
+  lay.lines.forEach(L => L.segs.forEach(sg => {
+    const col = (L.head && hc) ? hc : (sg.u ? linkCol : color), by = y0 + L.base, sx = x0 + sg.x;
+    if (sg.t.trim() === '' ) return;
+    out.push({ t: 'text', x: sx, y: by, s: sg.t, b: sg.b, i: sg.i, size: L.size, fill: col });
+    if (sg.u) { out.push({ t: 'path', segs: [['M', sx, by + L.size * 0.14], ['L', sx + sg.w, by + L.size * 0.14]], stroke: col, sw: Math.max(0.8, L.size / 14) }); links.push({ x: sx, y: by - L.size * 0.9, w: sg.w, h: L.size * 1.15, url: sg.u }); }
+  }));
+  return out;
+}
+function nodeItem(pg, n, opt) {
+  const b = nodeBox(n), st = b.st, prims = [], links = [];
+  const segs = shapeSegs(st.shape, b.x, b.y, b.w, b.h);
+  if (segs) prims.push({ t: 'path', segs, fill: st.fill, stroke: st.stroke === 'none' ? null : st.stroke, sw: st.shape === 'diamond' ? 2 : 1.5 });
+  const under = st.fill !== 'none' ? st.fill : pg.bg;
+  if (!(opt && opt.hideTextFor === n.id)) prims.push(...textPrims(b.lay, b.tx, b.ty, st.tc, linkColor(under), links, st.heading ? st.hc : null));
+  if (n.link) { const L = n.link; links.push({ x: b.x, y: b.y, w: b.w, h: b.h, url: L.url, page: L.page }); }
+  return { kind: 'node', id: n.id, box: b, prims, links };
+}
+function edgeItem(pg, e) {
+  const R = routeEdge(pg, e); if (!R) return null;
+  const col = e.color || P.style.edge.color, w = e.w || P.style.edge.width, arrow = e.arrow !== false && P.style.edge.arrow !== false;
+  const AL = 8 + w * 1.5, AW = 4 + w * 1.1;
+  let pts = R.pts.map(p => p.slice()); const prims = [];
+  // never end with a stub shorter than the arrowhead: fold the last corner away so the head always sits on one continuous line
+  while (pts.length > 2 && Math.hypot(pts[pts.length - 1][0] - pts[pts.length - 2][0], pts[pts.length - 1][1] - pts[pts.length - 2][1]) < AL + 4) pts.splice(pts.length - 2, 1);
+  R.pts = pts.map(p => p.slice());
+  const tip = pts[pts.length - 1], prev = pts[pts.length - 2] || tip;
+  let dx = tip[0] - prev[0], dy = tip[1] - prev[1]; const dl = Math.hypot(dx, dy) || 1; dx /= dl; dy /= dl;
+  if (arrow && pts.length > 1) { const cut = Math.min(AL * 0.8, dl); pts[pts.length - 1] = [tip[0] - dx * cut, tip[1] - dy * cut]; }
+  prims.push({ t: 'path', segs: pts.length > 1 ? roundedPoly(pts, 10, 2) : [['M', tip[0], tip[1]]], stroke: col, sw: w, dash: e.dash ? [7, 5] : null, fill: null });
+  if (arrow && pts.length > 1) prims.push({ t: 'path', segs: [['M', tip[0], tip[1]], ['L', tip[0] - dx * AL + dy * AW, tip[1] - dy * AL - dx * AW], ['L', tip[0] - dx * AL - dy * AW, tip[1] - dy * AL + dx * AW], ['Z']], fill: col, stroke: null });
+  let lbl = null;
+  if (e.label) {
+    // Yes / No badge: always centred ON the line (kept clear of the arrowhead)
+    const fs = 12, ww = Math.max(26, tw(e.label, true, fs) + 16), hh = fs * 1.2 + 8, L = polyLen(R.pts);
+    let t = e.lt == null ? 0.5 : e.lt;
+    if (e.lt == null) { const last = R.pts.length > 1 ? Math.hypot(R.pts[R.pts.length - 1][0] - R.pts[R.pts.length - 2][0], R.pts[R.pts.length - 1][1] - R.pts[R.pts.length - 2][1]) : 0, half = (Math.abs(dx) > Math.abs(dy) ? ww : hh) / 2; if (L * t + half > L - AL - 2 && L > 0) t = Math.max(0.25, (L - AL - 2 - half) / L); }
+    const c = pointAt(R.pts, t);
+    lbl = { x: c[0] - ww / 2, y: c[1] - hh / 2, w: ww, h: hh };
+    prims.push({ t: 'path', segs: rrSegs(lbl.x, lbl.y, ww, hh, hh / 2), fill: pg.bg, stroke: col, sw: 1.5 });
+    prims.push({ t: 'text', x: c[0] - tw(e.label, true, fs) / 2, y: c[1] + fs * 0.34, s: e.label, b: true, i: false, size: fs, fill: isDark(pg.bg) ? '#DCEFEB' : '#33454A' });
+  }
+  return { kind: 'edge', id: e.id, prims, links: [], route: R, lbl };
+}
+function legendItem(pg) {
+  const L = pg.legend; if (!L || !L.show) return null;
+  const types = TYPE_ORDER.filter(k => P.style.types[k].legend), col = ctext(pg.bg), prims = [];
+  const lx = L.x, ly = L.y; let y = ly, wmax = tw('Legend', true, 14);
+  prims.push({ t: 'text', x: lx, y: y + 14 * 0.9, s: 'Legend', b: true, i: false, size: 14, fill: isDark(pg.bg) ? '#8FD4C8' : '#026B77' });
+  y += 28;
+  types.forEach(k => {
+    const t = P.style.types[k], sw = 56, sh = 30, segs = shapeSegs(t.shape === 'none' ? 'rect' : t.shape, lx, y, sw, sh);
+    prims.push({ t: 'path', segs, fill: t.fill, stroke: t.stroke === 'none' ? null : t.stroke, sw: 1.5 });
+    prims.push({ t: 'text', x: lx + sw + 14, y: y + sh / 2 + 13 * 0.34, s: t.label, b: false, i: false, size: 13, fill: col });
+    wmax = Math.max(wmax, sw + 14 + tw(t.label, false, 13)); y += sh + 12;
+  });
+  return { kind: 'legend', id: 'legend', prims, links: [], box: { x: lx - 6, y: ly - 6, w: wmax + 12, h: y - ly } };
+}
+function buildScene(pg, opt) {
+  bc = new Map();
+  const items = [];
+  const nodes = pg.nodes.filter(n => n.type === 'panel' || n.type === 'card');         // boxes first so text/titles sit above
+  const order = [...pg.nodes.filter(n => n.type === 'panel'), ...pg.nodes.filter(n => n.type !== 'panel')];
+  const lg = legendItem(pg); if (lg) items.push(lg);
+  const edges = pg.edges.map(e => edgeItem(pg, e)).filter(Boolean);
+  order.forEach(n => items.push(nodeItem(pg, n, opt)));
+  edges.forEach(e => items.push(e));                                                   // arrows on top of boxes
+  return { bg: pg.bg, items };
+}
+
+/* ═══════════════ SVG PAINTING ═══════════════ */
+const FONT = 'Helvetica, Arial, sans-serif';
+function primSvg(p) {
+  if (p.t === 'path') {
+    return `<path d="${segsToSvg(p.segs)}" fill="${p.fill && p.fill !== 'none' ? p.fill : 'none'}" ${p.stroke ? `stroke="${p.stroke}" stroke-width="${r1(p.sw || 1)}" stroke-linejoin="round" stroke-linecap="round"` : ''} ${p.dash ? `stroke-dasharray="${p.dash.join(' ')}"` : ''}/>`;
+  }
+  return `<text x="${r1(p.x)}" y="${r1(p.y)}" font-size="${r1(p.size)}" font-family="${FONT}" font-weight="${p.b ? 700 : 400}" font-style="${p.i ? 'italic' : 'normal'}" fill="${p.fill}" style="white-space:pre;font-kerning:none">${esc(p.s)}</text>`;
+}
+function sceneSvgInner(scene, editor) {
+  return scene.items.map(it => {
+    let s = `<g data-kind="${it.kind}" data-id="${it.id}">`;
+    if (editor && it.kind === 'node') s += `<rect x="${it.box.x}" y="${it.box.y}" width="${it.box.w}" height="${it.box.h}" fill="transparent" data-kind="node" data-id="${it.id}"/>`;
+    if (editor && it.kind === 'legend') s += `<rect x="${it.box.x}" y="${it.box.y}" width="${it.box.w}" height="${it.box.h}" fill="transparent"/>`;
+    if (editor && it.kind === 'edge') s += `<path d="${segsToSvg(roundedPoly(it.route.pts, 10))}" fill="none" stroke="transparent" stroke-width="16" style="cursor:pointer" data-kind="edge" data-id="${it.id}"/>`;
+    s += it.prims.map(primSvg).join('');
+    if (editor && it.kind === 'edge' && it.lbl) s += `<rect x="${it.lbl.x}" y="${it.lbl.y}" width="${it.lbl.w}" height="${it.lbl.h}" fill="transparent" style="cursor:ew-resize" data-kind="lbl" data-id="${it.id}"/>`;
+    if (editor && it.kind === 'node') { const n = findNode(page(), it.id); if (n && n.link) s += `<g transform="translate(${it.box.x + it.box.w - 16},${it.box.y - 8})" style="pointer-events:none"><circle r="9" cx="8" cy="8" fill="#2563eb"/><text x="8" y="12" text-anchor="middle" font-size="11" fill="#fff" font-family="${FONT}">↗</text></g>`; }
+    return s + '</g>';
+  }).join('');
+}
+function standaloneSvg(pg, scale) {
+  const A = area(pg), scene = buildScene(pg);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${A.pw * scale}" height="${A.ph * scale}" viewBox="0 0 ${A.pw} ${A.ph}"><rect width="${A.pw}" height="${A.ph}" fill="${pg.bg}"/><g transform="translate(${r1(A.ox)} ${r1(A.oy)}) scale(${A.k})">${sceneSvgInner(scene, false)}</g></svg>`;
+}
+
+/* ═══════════════ EDITOR RENDER ═══════════════ */
+const svg = $('#cv'), gWorld = $('#world'), gBg = $('#pagebg'), gContent = $('#content'), gOv = $('#ov'), stage = $('#stage');
+let scene = null;
+function applyView() {
+  gWorld.setAttribute('transform', `translate(${r1(view.tx)} ${r1(view.ty)}) scale(${view.k})`);
+  $('#zoom-val').textContent = Math.round(view.k * 100) + '%';
+  viewMemo[page().id] = { ...view };
+  positionEditor();
+}
+function render() {
+  const pg = page(), sz = { w: area(pg).cw, h: area(pg).ch };
+  scene = buildScene(pg, { hideTextFor: editing && editing.id });
+  gBg.innerHTML = `<rect x="0" y="0" width="${sz.w}" height="${sz.h}" fill="${pg.bg}" filter="url(#pgshadow)"/><rect x="0" y="0" width="${sz.w}" height="${sz.h}" fill="url(#grid)" opacity="${isDark(pg.bg) ? .35 : 1}" pointer-events="none"/><rect x="0" y="0" width="${sz.w}" height="${sz.h}" fill="none" stroke="rgba(0,0,0,.18)" pointer-events="none"/>`;
+  gContent.innerHTML = sceneSvgInner(scene, true);
+  const A = area(pg), pb = $('#pbadge'); pb.classList.toggle('hidden', A.k >= 0.999); pb.innerHTML = `Working area <b>${Math.round(A.cw / A.pw * 100)}%</b> · prints scaled to <b>${Math.round(A.k * 100)}%</b>`;
+  renderOverlay();
+}
+const boxOf = id => { const n = findNode(page(), id); return n ? nodeBox(n) : null; };
+function renderOverlay() {
+  const pg = page(), k = view.k, s = [];
+  const acc = '#2563eb', pxk = v => v / k;
+  // alignment guides
+  guides.forEach(g => s.push(g.x != null ? `<line x1="${g.x}" y1="0" x2="${g.x}" y2="${area(pg).ch}" stroke="#ec4899" stroke-width="${pxk(1)}"/>` : `<line x1="0" y1="${g.y}" x2="${area(pg).cw}" y2="${g.y}" stroke="#ec4899" stroke-width="${pxk(1)}"/>`));
+  // node selection
+  sel.nodes.forEach(id => {
+    const b = boxOf(id); if (!b) return;
+    s.push(`<rect x="${b.x - 3}" y="${b.y - 3}" width="${b.w + 6}" height="${b.h + 6}" fill="none" stroke="${acc}" stroke-width="${pxk(1.5)}" stroke-dasharray="${pxk(5)} ${pxk(3)}" pointer-events="none" rx="${pxk(3)}"/>`);
+  });
+  if (sel.nodes.length === 1) {
+    const b = boxOf(sel.nodes[0]); if (b) s.push(`<rect x="${b.x + b.w - pxk(5)}" y="${b.y + b.h - pxk(5)}" width="${pxk(11)}" height="${pxk(11)}" fill="#fff" stroke="${acc}" stroke-width="${pxk(1.5)}" style="cursor:nwse-resize" data-kind="rsz" data-id="${sel.nodes[0]}"/>`);
+  }
+  // connection dots (hover or single selection)
+  const dotFor = new Set(sel.nodes.length === 1 ? [sel.nodes[0]] : []); if (hoverId && !drag) dotFor.add(hoverId); if (drag && drag.type === 'link' && drag.target) dotFor.add(drag.target);
+  if (!editing) dotFor.forEach(id => { const b = boxOf(id); if (!b) return; ['t', 'r', 'b', 'l'].forEach(sd => { const [x, y] = anchor(b, sd); s.push(`<circle cx="${x}" cy="${y}" r="${pxk(6)}" fill="#fff" stroke="${acc}" stroke-width="${pxk(2)}" style="cursor:crosshair" data-kind="dot" data-id="${id}" data-side="${sd}"/>`); }); });
+  // selected edge handles
+  if (sel.edge) {
+    const e = pg.edges.find(x => x.id === sel.edge), R = e && routeEdge(pg, e);
+    if (R) {
+      s.push(`<path d="${segsToSvg(roundedPoly(R.pts, 10))}" fill="none" stroke="${acc}" stroke-opacity=".35" stroke-width="${(e.w || P.style.edge.width) + pxk(6)}" pointer-events="none"/>`);
+      [['from', R.pts[0]], ['to', R.pts[R.pts.length - 1]]].forEach(([en, p]) => s.push(`<circle cx="${p[0]}" cy="${p[1]}" r="${pxk(6)}" fill="#fff" stroke="${acc}" stroke-width="${pxk(2)}" style="cursor:move" data-kind="eh" data-id="${e.id}" data-end="${en}"/>`));
+    }
+  }
+  if (sel.legend) { const it = scene.items.find(i => i.kind === 'legend'); if (it) s.push(`<rect x="${it.box.x}" y="${it.box.y}" width="${it.box.w}" height="${it.box.h}" fill="none" stroke="${acc}" stroke-width="${pxk(1.5)}" stroke-dasharray="${pxk(5)} ${pxk(3)}" pointer-events="none"/>`); }
+  // drag visuals
+  if (drag && drag.type === 'link') {
+    const b = boxOf(drag.id); if (b) { const a = anchor(b, drag.side); s.push(`<line x1="${a[0]}" y1="${a[1]}" x2="${drag.pt.x}" y2="${drag.pt.y}" stroke="${acc}" stroke-width="${pxk(2)}" stroke-dasharray="${pxk(6)} ${pxk(4)}" pointer-events="none"/>`); }
+  }
+  if (drag && drag.type === 'marquee') { const m = drag; s.push(`<rect x="${Math.min(m.x0, m.pt.x)}" y="${Math.min(m.y0, m.pt.y)}" width="${Math.abs(m.pt.x - m.x0)}" height="${Math.abs(m.pt.y - m.y0)}" fill="rgba(37,99,235,.08)" stroke="${acc}" stroke-width="${pxk(1)}" pointer-events="none"/>`); }
+  if (!editing) { const A = area(pg), hw = pxk(10), hl = pxk(54), g = pxk(5);
+    const hdl = (side, x, y, w, h) => `<g data-kind="ext" data-side="${side}" style="cursor:${side === 'l' || side === 'r' ? 'ew' : 'ns'}-resize"><title>Drag to add working space — the page is shrunk to fit when printed</title><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${pxk(4)}" fill="#fff" stroke="${acc}" stroke-width="${pxk(1.5)}"/><path d="${side === 'l' || side === 'r' ? `M${x + w / 2 - pxk(1.5)} ${y + h / 2 - pxk(8)}v${pxk(16)}M${x + w / 2 + pxk(1.5)} ${y + h / 2 - pxk(8)}v${pxk(16)}` : `M${x + w / 2 - pxk(8)} ${y + h / 2 - pxk(1.5)}h${pxk(16)}M${x + w / 2 - pxk(8)} ${y + h / 2 + pxk(1.5)}h${pxk(16)}`}" stroke="${acc}" stroke-width="${pxk(1)}" fill="none"/></g>`;
+    s.push(hdl('r', A.cw + g, A.ch / 2 - hl / 2, hw, hl), hdl('b', A.cw / 2 - hl / 2, A.ch + g, hl, hw), hdl('l', -g - hw, A.ch / 2 - hl / 2, hw, hl), hdl('t', A.cw / 2 - hl / 2, -g - hw, hl, hw)); }
+  gOv.innerHTML = s.join('');
+}
+function toWorld(ev) { const r = svg.getBoundingClientRect(); return { x: (ev.clientX - r.left - view.tx) / view.k, y: (ev.clientY - r.top - view.ty) / view.k }; }
+function nodeAt(w, tol = 0, skip) {
+  const ns = page().nodes;
+  for (let i = ns.length - 1; i >= 0; i--) { const n = ns[i]; if (n.id === skip) continue; const b = nodeBox(n); if (w.x >= b.x - tol && w.x <= b.x + b.w + tol && w.y >= b.y - tol && w.y <= b.y + b.h + tol) return n; }
+  return null;
+}
+function fitView(keepMemo) {
+  const r = svg.getBoundingClientRect(), A0 = area(page()), sz = { w: A0.cw, h: A0.ch }, m = 36;
+  const k = clamp(Math.min((r.width - m * 2) / sz.w, (r.height - m * 2) / sz.h), 0.1, 2);
+  view = { k, tx: (r.width - sz.w * k) / 2, ty: Math.max(m / 2, (r.height - sz.h * k) / 2) }; applyView();
+}
+function zoomAt(f, cx, cy) {
+  const r = svg.getBoundingClientRect(); cx = cx ?? r.width / 2; cy = cy ?? r.height / 2;
+  const nk = clamp(view.k * f, 0.1, 4), wx = (cx - view.tx) / view.k, wy = (cy - view.ty) / view.k;
+  view = { k: nk, tx: cx - wx * nk, ty: cy - wy * nk }; applyView(); renderOverlay();
+}
+const zoomBy = f => zoomAt(f);
+
+/* ═══════════════ HISTORY / PERSISTENCE ═══════════════ */
+let undoStack = [], redoStack = [], lastKey = null, lastT = 0, persistTimer = null;
+const LS = 'algo-studio-v1';
+function snap(key) {
+  const s = JSON.stringify({ P, cur }), now = Date.now();
+  if (key && key === lastKey && now - lastT < 900 && undoStack.length) undoStack[undoStack.length - 1] = s; else { undoStack.push(s); if (undoStack.length > 120) undoStack.shift(); }
+  lastKey = key || null; lastT = now; redoStack = []; updateUndoBtns();
+}
+function restore(s) { const o = JSON.parse(s); P = o.P; cur = clamp(o.cur, 0, P.pages.length - 1); sel = { nodes: [], edge: null, legend: false }; renderAll(); }
+function undo() { if (editing) return; if (undoStack.length < 2) return; redoStack.push(undoStack.pop()); restore(undoStack[undoStack.length - 1]); schedulePersist(); updateUndoBtns(); }
+function redo() { if (editing || !redoStack.length) return; const s = redoStack.pop(); undoStack.push(s); restore(s); schedulePersist(); updateUndoBtns(); }
+function updateUndoBtns() { $('#btn-undo').disabled = undoStack.length < 2; $('#btn-redo').disabled = !redoStack.length; }
+function schedulePersist() { clearTimeout(persistTimer); persistTimer = setTimeout(persistNow, 350); }
+function persistNow() { try { localStorage.setItem(LS, JSON.stringify({ P, cur })); } catch (e) {} }
+/* commit = a finished change: history + autosave + repaint (inspector refreshes only when asked) */
+function commit(key, refreshInsp = true) { snap(key); schedulePersist(); render(); renderPalette(); renderTabs(); if (refreshInsp) renderInspector(); }
+function renderAll() { render(); renderPalette(); renderTabs(); renderInspector(); $('#proj-title').value = P.title; }
+
+/* ═══════════════ PALETTE / TABS ═══════════════ */
+function swatchSvg(t) {
+  const segs = shapeSegs(t.shape === 'none' ? 'rect' : t.shape, 2, 2, 52, 28);
+  if (t.shape === 'none') return `<svg width="56" height="32" viewBox="0 0 56 32"><text x="28" y="23" text-anchor="middle" font-size="${t === P.style.types.title ? 20 : 16}" font-weight="${t.bold ? 700 : 400}" fill="${t.tc}" font-family="${FONT}">${t === P.style.types.title ? 'Aa' : 'Abc'}</text></svg>`;
+  return `<svg width="56" height="32" viewBox="0 0 56 32"><path d="${segsToSvg(segs)}" fill="${t.fill}" stroke="${t.stroke === 'none' ? 'rgba(0,0,0,.2)' : t.stroke}" stroke-width="1.5"/></svg>`;
+}
+function renderPalette() {
+  const group = (title, keys) => `<h4>${title}</h4>` + keys.map(k => `<button class="pal-btn" data-add="${k}" title="Add ${esc(P.style.types[k].label)}">${swatchSvg(P.style.types[k])}${esc(P.style.types[k].label)}</button>`).join('');
+  $('#rail').innerHTML = group('Flow', FLOW_TYPES) + group('Notes', ['card', 'panel', 'text', 'title']) +
+    `<div class="tip">Select a box, then add another: it's placed below and linked automatically.</div>`;
+}
+function thumbSvg(pg) {
+  const A = area(pg), sc = buildScene(pg);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${A.pw} ${A.ph}" preserveAspectRatio="xMidYMid meet"><rect width="${A.pw}" height="${A.ph}" fill="${pg.bg}"/><g transform="translate(${r1(A.ox)} ${r1(A.oy)}) scale(${A.k})">${sceneSvgInner(sc, false)}</g></svg>`;
+}
+function renderTabs() {
+  const box = $('#thumbs'), keep = box.scrollTop;
+  box.innerHTML = P.pages.map((p, i) => `<div class="th${i === cur ? ' active' : ''}" draggable="true" data-tab="${i}" title="${esc(p.name)} — drag to reorder · double-click to rename · right-click for more"><div class="num">${i + 1}</div><div class="frame">${thumbSvg(p)}</div><div class="nm">${esc(p.name)}</div></div>`).join('');
+  bc = new Map(); box.scrollTop = keep;
+  const a = box.querySelector('.th.active'); if (a) { const r = a.getBoundingClientRect(), b = box.getBoundingClientRect(); if (r.top < b.top) box.scrollTop -= b.top - r.top + 8; else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom + 8; }
+}
+function switchPage(i) {
+  if (editing) commitEdit(); persistNow();
+  cur = clamp(i, 0, P.pages.length - 1); sel = { nodes: [], edge: null, legend: false }; hoverId = null;
+  const vm = viewMemo[page().id]; if (vm) view = { ...vm };
+  render(); renderTabs(); renderInspector(); if (!vm) fitView(); else applyView();
+}
+function addPage(dup) {
+  const np = dup ? JSON.parse(JSON.stringify(page())) : { id: '', name: '', bg: page().bg, nodes: [], edges: [], legend: { show: false, x: 60, y: 100 } };
+  np.id = uid('p'); np.name = dup ? page().name + ' (copy)' : 'Page ' + (P.pages.length + 1);
+  if (dup) { const idm = {}; np.nodes.forEach(n => { const o = n.id; n.id = uid('n'); idm[o] = n.id; }); np.edges.forEach(e => { e.id = uid('e'); if (!isFree(e.from)) e.from = idm[e.from]; if (!isFree(e.to)) e.to = idm[e.to]; }); }
+  P.pages.splice(cur + 1, 0, np); snap(); schedulePersist(); switchPage(cur + 1); fitView();
+}
+function movePage(d) { const j = cur + d; if (j < 0 || j >= P.pages.length) return; const [p] = P.pages.splice(cur, 1); P.pages.splice(j, 0, p); cur = j; commit(); }
+function deletePage() {
+  if (P.pages.length < 2) { toast('A project needs at least one page'); return; }
+  modal('Delete this page?', `"${page().name}" and everything on it will be removed.`, [['Cancel'], ['Delete page', () => { P.pages.splice(cur, 1); cur = Math.min(cur, P.pages.length - 1); sel = { nodes: [], edge: null, legend: false }; commit(); fitView(); }, 'danger']]);
+}
+
+/* ═══════════════ MODEL MUTATIONS ═══════════════ */
+function freeSpot(w, h) {
+  const A0 = area(page()), sz = { w: A0.cw, h: A0.ch }, r = svg.getBoundingClientRect();
+  let x = clamp(((r.width / 2 - view.tx) / view.k) - w / 2, 10, sz.w - w - 10), y = clamp(((r.height / 2 - view.ty) / view.k) - h / 2, 10, sz.h - h - 10);
+  x = Math.round(x / 8) * 8; y = Math.round(y / 8) * 8;
+  for (let i = 0; i < 30; i++) { if (!page().nodes.some(n => { const b = nodeBox(n); return x < b.x + b.w && x + w > b.x && y < b.y + b.h && y + h > b.y; })) break; x += 24; y += 24; }
+  return { x, y };
+}
+function newNode(type, x, y, extra) {
+  const st = P.style.types[type];
+  const n = Object.assign({ id: uid('n'), type, x, y, text: JSON.parse(JSON.stringify(DEFAULT_TEXT[type] || [{ t: 'Text' }])) }, extra || {});
+  page().nodes.push(n); return n;
+}
+function addNode(type) {
+  const pg = page(), st = P.style.types[type], src = sel.nodes.length === 1 ? findNode(pg, sel.nodes[0]) : null;
+  let n;
+  if (src && FLOW_TYPES.includes(type) && (FLOW_TYPES.includes(src.type) || src.type === 'text')) {
+    const sb = nodeBox(src), out = pg.edges.filter(e => e.from === src.id).length;
+    const right = src.type === 'decision' && out === 0;
+    const tmp = { id: '_t', type, x: 0, y: 0, text: DEFAULT_TEXT[type] }; const probe = nodeBox(tmp);
+    const w = st.w;
+    let x = right ? sb.x + sb.w + 64 : sb.x + (sb.w - w) / 2, y = right ? sb.y + (sb.h - probe.h) / 2 : sb.y + sb.h + 56;
+    n = newNode(type, Math.round(x), Math.round(y));
+    const e = { id: uid('e'), from: src.id, to: n.id, style: 'elbow' };
+    if (src.type === 'decision') e.label = out === 0 ? 'Yes' : out === 1 ? 'No' : '';
+    if (!e.label) delete e.label;
+    e.fs = right ? 'r' : 'b'; pg.edges.push(e);
+  } else {
+    const probe = nodeBox({ id: '_t', type, x: 0, y: 0, text: DEFAULT_TEXT[type] }), p = freeSpot(st.w, probe.h);
+    n = newNode(type, p.x, p.y);
+  }
+  sel = { nodes: [n.id], edge: null, legend: false }; commit(); startEdit(n.id, true);
+}
+function deleteSelection() {
+  const pg = page();
+  if (sel.edge) { pg.edges = pg.edges.filter(e => e.id !== sel.edge); sel.edge = null; commit(); return; }
+  if (sel.nodes.length) { const ids = new Set(sel.nodes); pg.nodes = pg.nodes.filter(n => !ids.has(n.id)); pg.edges = pg.edges.filter(e => !ids.has(e.from) && !ids.has(e.to)); sel.nodes = []; commit(); }
+  else if (sel.legend) { pg.legend.show = false; sel.legend = false; commit(); }
+}
+function duplicateSelection(offset = 24) {
+  const pg = page(), ids = new Set(sel.nodes); if (!ids.size) return;
+  const idm = {}, copies = [];
+  pg.nodes.filter(n => ids.has(n.id)).forEach(n => { const c = JSON.parse(JSON.stringify(n)); idm[n.id] = c.id = uid('n'); c.x += offset; c.y += offset; copies.push(c); });
+  const ecs = pg.edges.filter(e => ids.has(e.from) && ids.has(e.to)).map(e => ({ ...JSON.parse(JSON.stringify(e)), id: uid('e'), from: idm[e.from], to: idm[e.to] }));
+  pg.nodes.push(...copies); pg.edges.push(...ecs); sel = { nodes: copies.map(c => c.id), edge: null, legend: false }; commit();
+}
+function copySelection() {
+  const pg = page(), ids = new Set(sel.nodes); if (!ids.size) return;
+  clipboard = { nodes: JSON.parse(JSON.stringify(pg.nodes.filter(n => ids.has(n.id)))), edges: JSON.parse(JSON.stringify(pg.edges.filter(e => ids.has(e.from) && ids.has(e.to)))), n: 0 };
+  toast('Copied ' + clipboard.nodes.length + (clipboard.nodes.length === 1 ? ' box' : ' boxes'));
+}
+function pasteClipboard() {
+  if (!clipboard) return; const pg = page(), idm = {}; clipboard.n++;
+  const nn = clipboard.nodes.map(n => { const c = JSON.parse(JSON.stringify(n)); idm[n.id] = c.id = uid('n'); c.x += 24 * clipboard.n; c.y += 24 * clipboard.n; return c; });
+  const ee = clipboard.edges.map(e => ({ ...JSON.parse(JSON.stringify(e)), id: uid('e'), from: idm[e.from], to: idm[e.to] }));
+  pg.nodes.push(...nn); pg.edges.push(...ee); sel = { nodes: nn.map(n => n.id), edge: null, legend: false }; commit();
+}
+function shiftContent(pg, base, dx, dy) {      // move everything by (dx,dy) from the positions captured at drag start
+  pg.nodes.forEach(n => { const o = base.o[n.id]; if (o) { n.x = o[0] + dx; n.y = o[1] + dy; } });
+  pg.edges.forEach((e, i) => { const f = base.fe[i]; if (!f) return; if (f[0]) e.from = { x: f[0].x + dx, y: f[0].y + dy }; if (f[1]) e.to = { x: f[1].x + dx, y: f[1].y + dy }; });
+  pg.legend.x = base.lg.x + dx; pg.legend.y = base.lg.y + dy;
+}
+function pageBase(pg) { const o = {}; pg.nodes.forEach(n => o[n.id] = [n.x, n.y]); return { o, fe: pg.edges.map(e => [isFree(e.from) ? { ...e.from } : null, isFree(e.to) ? { ...e.to } : null]), lg: { x: pg.legend.x, y: pg.legend.y } }; }
+function contentBounds(pg) {
+  bc = new Map(); let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; const add = (x, y, w, h) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + w); y1 = Math.max(y1, y + h); };
+  pg.nodes.forEach(n => { const b = nodeBox(n); add(b.x, b.y, b.w, b.h); });
+  pg.edges.forEach(e => { const R = routeEdge(pg, e); if (R) R.pts.forEach(p => add(p[0], p[1], 0, 0)); });
+  const lg = legendItem(pg); if (lg) add(lg.box.x, lg.box.y, lg.box.w, lg.box.h);
+  return x0 > x1 ? null : { x0, y0, x1, y1 };
+}
+function extendPage(pg, side, amount) {
+  const A = area(pg), horiz = side === 'l' || side === 'r', base = pageBase(pg);
+  if (horiz) pg.cw = Math.round(A.cw + amount); else pg.ch = Math.round(A.ch + amount);
+  if (side === 'l') shiftContent(pg, base, amount, 0); if (side === 't') shiftContent(pg, base, 0, amount);
+}
+function compactPage(pg) {        // fit all content: grow/shrink the working area to hug the content (with a margin); output is scaled to the paper
+  const b = contentBounds(pg), p = paper(); if (!b) { delete pg.cw; delete pg.ch; return; }
+  const m = 40, base = pageBase(pg), dx = b.x0 < m ? m - b.x0 : 0, dy = b.y0 < m ? m - b.y0 : 0;
+  if (dx || dy) shiftContent(pg, base, dx, dy);
+  const cw = Math.round(b.x1 + dx + m), ch = Math.round(b.y1 + dy + m);
+  if (cw <= p.w && ch <= p.h) { delete pg.cw; delete pg.ch; } else { pg.cw = Math.max(p.w, cw); pg.ch = Math.max(p.h, ch); }
+}
+function resolveOverlaps(pg, gap = 22) {
+  for (let it = 0; it < 120; it++) {
+    bc = new Map(); const ns = pg.nodes.slice().sort((a, b) => a.y - b.y || a.x - b.x); let moved = false;
+    outer: for (let i = 0; i < ns.length; i++) for (let j = i + 1; j < ns.length; j++) {
+      const a = nodeBox(ns[i]), b = nodeBox(ns[j]);
+      if (a.x < b.x + b.w - 2 && b.x < a.x + a.w - 2 && b.y < a.y + a.h + gap && b.y >= a.y - 0.5 && !(a.y === b.y && Math.abs(a.x - b.x) < 1 && false)) { ns[j].y = Math.ceil(a.y + a.h + gap); moved = true; break outer; }
+    }
+    if (!moved) break;
+  }
+  bc = new Map();
+}
+function alignSel(mode) {
+  const ns = selNodes(); if (ns.length < 2) return; const bs = ns.map(n => [n, nodeBox(n)]);
+  const minX = Math.min(...bs.map(([, b]) => b.x)), maxX = Math.max(...bs.map(([, b]) => b.x + b.w)), minY = Math.min(...bs.map(([, b]) => b.y)), maxY = Math.max(...bs.map(([, b]) => b.y + b.h));
+  bs.forEach(([n, b]) => {
+    if (mode === 'l') n.x = minX; else if (mode === 'r') n.x = maxX - b.w; else if (mode === 'c') n.x = Math.round((minX + maxX) / 2 - b.w / 2);
+    else if (mode === 't') n.y = minY; else if (mode === 'b') n.y = maxY - b.h; else if (mode === 'm') n.y = Math.round((minY + maxY) / 2 - b.h / 2);
+  });
+  if (mode === 'eqw') { const W = Math.max(...bs.map(([, b]) => b.w)); bs.forEach(([n]) => n.w = Math.round(W)); }
+  if (mode === 'eqh') { const H = Math.max(...bs.map(([, b]) => b.h)); bs.forEach(([n]) => n.mh = Math.round(H)); }
+  if (mode === 'dh' || mode === 'dv') {
+    const hz = mode === 'dh', s = bs.slice().sort((a, b) => hz ? a[1].x - b[1].x : a[1].y - b[1].y), tot = s.reduce((t, [, b]) => t + (hz ? b.w : b.h), 0);
+    const gap = ((hz ? maxX - minX : maxY - minY) - tot) / (s.length - 1); let pos = hz ? minX : minY;
+    s.forEach(([n, b]) => { if (hz) n.x = Math.round(pos); else n.y = Math.round(pos); pos += (hz ? b.w : b.h) + gap; });
+  }
+  commit();
+}
+
+/* ═══════════════ POINTER INTERACTION ═══════════════ */
+const GRID = 8;
+svg.addEventListener('pointerdown', ev => {
+  if (editing) commitEdit(); hideQMenu();
+  const w = toWorld(ev), t = ev.target.closest('[data-kind]'), kind = t && t.dataset.kind;
+  try { svg.setPointerCapture(ev.pointerId); } catch (e) {}
+  if (ev.button === 1 || spaceDown) { drag = { type: 'pan', sx: ev.clientX, sy: ev.clientY, tx: view.tx, ty: view.ty }; svg.classList.add('panning'); return; }
+  if (ev.button !== 0) return;
+  const pg = page();
+  if (kind === 'ext') { const A = area(pg), o = {}; pg.nodes.forEach(n => o[n.id] = [n.x, n.y]); const fe = pg.edges.map(e => [isFree(e.from) ? { ...e.from } : null, isFree(e.to) ? { ...e.to } : null]);
+    drag = { type: 'ext', side: t.dataset.side, cx: ev.clientX, cy: ev.clientY, cw0: A.cw, ch0: A.ch, v0: { ...view }, o, fe, lg: { x: pg.legend.x, y: pg.legend.y }, moved: false }; return; }
+  if (kind === 'dot') { drag = { type: 'link', id: t.dataset.id, side: t.dataset.side, pt: w, target: null, moved: false }; return; }
+  if (kind === 'rsz') { const n = findNode(pg, t.dataset.id); drag = { type: 'resize', id: n.id, x0: n.x, moved: false }; return; }
+  if (kind === 'eh') { drag = { type: 'reconnect', id: t.dataset.id, end: t.dataset.end, pt: w, moved: false }; return; }
+  if (kind === 'lbl') { sel = { nodes: [], edge: t.dataset.id, legend: false }; drag = { type: 'label', id: t.dataset.id, moved: false }; renderInspector(); renderOverlay(); return; }
+  if (kind === 'edge') { sel = { nodes: [], edge: t.dataset.id, legend: false }; renderInspector(); renderOverlay(); return; }
+  if (kind === 'legend') { sel = { nodes: [], edge: null, legend: true }; drag = { type: 'legend', sx: w.x, sy: w.y, ox: pg.legend.x, oy: pg.legend.y, moved: false }; renderInspector(); renderOverlay(); return; }
+  if (kind === 'node') {
+    const id = t.dataset.id, n = findNode(pg, id);
+    if ((ev.metaKey || ev.ctrlKey) && n.link) { followLink(n.link); return; }
+    const segEl = ev.target.closest('text'); // ⌘-click on a linked word
+    let wasSel = sel.nodes.includes(id);
+    if (ev.shiftKey) { if (!wasSel) sel.nodes.push(id); } else if (!wasSel) sel = { nodes: [id], edge: null, legend: false };
+    sel.edge = null; sel.legend = false;
+    const orig = {}; selNodes().forEach(m => orig[m.id] = { x: m.x, y: m.y });
+    drag = { type: 'move', sx: w.x, sy: w.y, orig, moved: false, shiftToggle: ev.shiftKey && wasSel, id };
+    renderInspector(); renderOverlay(); return;
+  }
+  // empty canvas → marquee
+  const a = nodeAt(w);
+  if (!ev.shiftKey) sel = { nodes: [], edge: null, legend: false };
+  drag = { type: 'marquee', x0: w.x, y0: w.y, pt: w, base: ev.shiftKey ? sel.nodes.slice() : [] };
+  renderInspector(); renderOverlay();
+});
+svg.addEventListener('pointermove', ev => {
+  const w = toWorld(ev);
+  if (!drag) {
+    const n = nodeAt(w, 12), id = n ? n.id : null;
+    if (id !== hoverId) { hoverId = id; renderOverlay(); }
+    return;
+  }
+  drag.pt = w;
+  if (drag.type === 'pan') { view.tx = drag.tx + ev.clientX - drag.sx; view.ty = drag.ty + ev.clientY - drag.sy; applyView(); return; }
+  if (drag.type === 'move') {
+    const dx0 = w.x - drag.sx, dy0 = w.y - drag.sy;
+    if (!drag.moved && Math.hypot(dx0, dy0) * view.k < 3) return; drag.moved = true;
+    let dx = dx0, dy = dy0; guides = [];
+    const ids = Object.keys(drag.orig), pg = page();
+    let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+    ids.forEach(id => { const n = findNode(pg, id), b = nodeBox(n), o = drag.orig[id]; bx0 = Math.min(bx0, o.x); by0 = Math.min(by0, o.y); bx1 = Math.max(bx1, o.x + b.w); by1 = Math.max(by1, o.y + b.h); });
+    if (!ev.altKey) {
+      const thr = 7 / view.k, xs = [], ys = [], sz = { w: area(pg).cw, h: area(pg).ch };
+      pg.nodes.forEach(n => { if (drag.orig[n.id]) return; const b = nodeBox(n); xs.push(b.x, b.x + b.w / 2, b.x + b.w); ys.push(b.y, b.y + b.h / 2, b.y + b.h); });
+      xs.push(sz.w / 2); ys.push(sz.h / 2);
+      const mx = [bx0 + dx, (bx0 + bx1) / 2 + dx, bx1 + dx], my = [by0 + dy, (by0 + by1) / 2 + dy, by1 + dy];
+      let bestX = null, bestY = null;
+      mx.forEach(m => xs.forEach(l => { const d = l - m; if (Math.abs(d) < thr && (bestX === null || Math.abs(d) < Math.abs(bestX.d))) bestX = { d, l }; }));
+      my.forEach(m => ys.forEach(l => { const d = l - m; if (Math.abs(d) < thr && (bestY === null || Math.abs(d) < Math.abs(bestY.d))) bestY = { d, l }; }));
+      if (bestX) { dx += bestX.d; guides.push({ x: bestX.l }); } else dx = Math.round((bx0 + dx) / GRID) * GRID - bx0;
+      if (bestY) { dy += bestY.d; guides.push({ y: bestY.l }); } else dy = Math.round((by0 + dy) / GRID) * GRID - by0;
+    }
+    ids.forEach(id => { const n = findNode(pg, id); n.x = Math.round(drag.orig[id].x + dx); n.y = Math.round(drag.orig[id].y + dy); });
+    render(); return;
+  }
+  if (drag.type === 'ext') {
+    drag.moved = true; const pg = page(), p = paper(), k0 = drag.v0.k, dxs = (ev.clientX - drag.cx) / k0, dys = (ev.clientY - drag.cy) / k0, sd = drag.side;
+    if (sd === 'r') pg.cw = Math.max(p.w, Math.round(drag.cw0 + dxs)); else if (sd === 'b') pg.ch = Math.max(p.h, Math.round(drag.ch0 + dys));
+    else { const horiz = sd === 'l', nw = Math.max(horiz ? p.w : p.h, Math.round((horiz ? drag.cw0 : drag.ch0) - (horiz ? dxs : dys))), shift = nw - (horiz ? drag.cw0 : drag.ch0);
+      if (horiz) pg.cw = nw; else pg.ch = nw; shiftContent(pg, drag, horiz ? shift : 0, horiz ? 0 : shift); view.tx = drag.v0.tx - (horiz ? shift * k0 : 0); view.ty = drag.v0.ty - (horiz ? 0 : shift * k0); }
+    applyView(); render(); return;
+  }
+  if (drag.type === 'resize') {
+    drag.moved = true; const n = findNode(page(), drag.id); n.w = Math.max(90, Math.round((w.x - n.x) / 4) * 4); n.mh = Math.max(0, Math.round((w.y - n.y) / 4) * 4); render(); return;
+  }
+  if (drag.type === 'link') {
+    if (!drag.moved && Math.hypot(w.x - anchor(boxOf(drag.id), drag.side)[0], w.y - anchor(boxOf(drag.id), drag.side)[1]) * view.k < 6) return; drag.moved = true;
+    const tn = nodeAt(w, 10, drag.id); drag.target = tn ? tn.id : null; renderOverlay(); return;
+  }
+  if (drag.type === 'reconnect') { drag.moved = true; const tn = nodeAt(w, 6); drag.target = tn ? tn.id : null; const e = page().edges.find(x => x.id === drag.id); e[drag.end] = tn ? tn.id : { x: Math.round(w.x), y: Math.round(w.y) }; delete e[drag.end === 'from' ? 'fs' : 'ts']; render(); return; }
+  if (drag.type === 'label') { drag.moved = true; const e = page().edges.find(x => x.id === drag.id), R = routeEdge(page(), e); if (R) { e.lt = r1(tOfPoint(R.pts, [w.x, w.y])); render(); } return; }
+  if (drag.type === 'legend') { const L = page().legend; if (!drag.moved && Math.hypot(w.x - drag.sx, w.y - drag.sy) * view.k < 3) return; drag.moved = true; L.x = Math.round(drag.ox + w.x - drag.sx); L.y = Math.round(drag.oy + w.y - drag.sy); render(); return; }
+  if (drag.type === 'marquee') {
+    const x0 = Math.min(drag.x0, w.x), x1 = Math.max(drag.x0, w.x), y0 = Math.min(drag.y0, w.y), y1 = Math.max(drag.y0, w.y);
+    const hit = page().nodes.filter(n => { const b = nodeBox(n); return b.x < x1 && b.x + b.w > x0 && b.y < y1 && b.y + b.h > y0; }).map(n => n.id);
+    sel.nodes = [...new Set([...drag.base, ...hit])]; renderOverlay(); return;
+  }
+});
+svg.addEventListener('pointerup', ev => {
+  svg.classList.remove('panning');
+  const d = drag; drag = null; guides = [];
+  if (!d) return;
+  const w = toWorld(ev), pg = page();
+  if (d.type === 'move') { if (d.moved) commit('move'); else { if (d.shiftToggle) sel.nodes = sel.nodes.filter(i => i !== d.id); renderInspector(); renderOverlay(); } return; }
+  if (d.type === 'resize') { if (d.moved) commit('resize'); else renderOverlay(); return; }
+  if (d.type === 'ext') { if (d.moved) commit(); return; }
+  if (d.type === 'label') { if (d.moved) commit('label'); return; }
+  if (d.type === 'legend') { if (d.moved) commit('legend'); return; }
+  if (d.type === 'reconnect') { if (d.moved) commit(); return; }
+  if (d.type === 'marquee') { renderInspector(); renderOverlay(); return; }
+  if (d.type === 'link') {
+    if (!d.moved) { renderOverlay(); return; }
+    const dotEl = document.elementFromPoint(ev.clientX, ev.clientY), dotSide = dotEl && dotEl.dataset && dotEl.dataset.kind === 'dot' ? dotEl.dataset.side : null;
+    const tn = nodeAt(w, 10, d.id);
+    if (tn) {
+      const e = { id: uid('e'), from: d.id, to: tn.id, style: 'elbow', fs: d.side };
+      if (dotSide && dotEl.dataset.id === tn.id) e.ts = dotSide;
+      const src = findNode(pg, d.id); if (src && src.type === 'decision') { const cnt = pg.edges.filter(x => x.from === src.id).length; if (cnt < 2) e.label = cnt === 0 ? 'Yes' : 'No'; }
+      pg.edges.push(e); sel = { nodes: [], edge: e.id, legend: false }; commit();
+    } else { showQMenu(ev.clientX, ev.clientY, d.id, d.side, w); }
+    return;
+  }
+});
+svg.addEventListener('pointercancel', () => { drag = null; svg.classList.remove('panning'); render(); });
+svg.addEventListener('dblclick', ev => {
+  const t = ev.target.closest('[data-kind]'), kind = t && t.dataset.kind, w = toWorld(ev);
+  if (kind === 'node') { startEdit(t.dataset.id); return; }
+  if (kind === 'edge' || kind === 'lbl') { sel = { nodes: [], edge: t.dataset.id, legend: false }; renderInspector(); renderOverlay(); const f = $('#insp [data-act="e.label"]'); if (f) { f.focus(); f.select(); } return; }
+  if (!kind) showQMenu(ev.clientX, ev.clientY, null, null, w);
+});
+svg.addEventListener('wheel', ev => {
+  ev.preventDefault();
+  if (ev.ctrlKey || ev.metaKey) { zoomAt(Math.exp(-ev.deltaY * (ev.ctrlKey && !ev.metaKey ? 0.01 : 0.004)), ev.clientX - svg.getBoundingClientRect().left, ev.clientY - svg.getBoundingClientRect().top); }
+  else { view.tx -= ev.deltaX; view.ty -= ev.deltaY; applyView(); }
+}, { passive: false });
+window.addEventListener('resize', () => { if (P) { applyView(); } });
+
+function followLink(L) {
+  if (L.page) { const i = P.pages.findIndex(p => p.id === L.page); if (i >= 0) switchPage(i); }
+  else if (L.url) window.open(L.url, '_blank', 'noopener');
+}
+
+/* quick-add menu: pick a type for a new box (after dropping a connector on empty space, or double-clicking the canvas) */
+function showQMenu(cx, cy, fromId, side, w) {
+  const m = document.createElement('div'); m.id = 'qmenu';
+  const items = TYPE_ORDER.filter(k => fromId ? FLOW_TYPES.includes(k) || k === 'card' || k === 'text' : true);
+  m.innerHTML = `<div class="qh">${fromId ? 'Connect to a new…' : 'Add here'}</div>` + items.map(k => `<button data-q="${k}">${swatchSvg(P.style.types[k]).replace('width="56" height="32"', 'width="34" height="20"')}${esc(P.style.types[k].label)}</button>`).join('') + (fromId ? `<button data-q="_free">⤴︎ Arrow end only</button>` : '');
+  document.body.appendChild(m);
+  const mw = m.offsetWidth, mh = m.offsetHeight; m.style.left = Math.min(cx, innerWidth - mw - 8) + 'px'; m.style.top = Math.min(cy, innerHeight - mh - 8) + 'px';
+  m.onclick = e => {
+    const b = e.target.closest('[data-q]'); if (!b) return; const k = b.dataset.q; hideQMenu(); const pg = page();
+    if (k === '_free') { const ed = { id: uid('e'), from: fromId, to: { x: Math.round(w.x), y: Math.round(w.y) }, style: 'elbow', fs: side }; pg.edges.push(ed); sel = { nodes: [], edge: ed.id, legend: false }; commit(); return; }
+    const probe = nodeBox({ id: '_t', type: k, x: 0, y: 0, text: DEFAULT_TEXT[k] }), W = P.style.types[k].w;
+    let x = w.x - W / 2, y = w.y;
+    if (fromId) { const opp = { t: 'b', b: 't', l: 'r', r: 'l' }[side]; if (opp === 't') { x = w.x - W / 2; y = w.y; } else if (opp === 'b') { x = w.x - W / 2; y = w.y - probe.h; } else if (opp === 'l') { x = w.x; y = w.y - probe.h / 2; } else { x = w.x - W; y = w.y - probe.h / 2; } }
+    const n = newNode(k, Math.round(x / GRID) * GRID, Math.round(y / GRID) * GRID);
+    if (fromId) { const src = findNode(pg, fromId), ed = { id: uid('e'), from: fromId, to: n.id, style: 'elbow', fs: side }; if (src.type === 'decision') { const cnt = pg.edges.filter(q => q.from === src.id).length; if (cnt < 2) ed.label = cnt === 0 ? 'Yes' : 'No'; } pg.edges.push(ed); }
+    sel = { nodes: [n.id], edge: null, legend: false }; commit(); startEdit(n.id, true);
+  };
+  setTimeout(() => document.addEventListener('pointerdown', hideQMenu, { once: true, capture: true }), 0);
+}
+function hideQMenu(e) { if (e && e.target && e.target.closest && e.target.closest('#qmenu')) { setTimeout(() => document.addEventListener('pointerdown', hideQMenu, { once: true, capture: true }), 0); return; } const m = $('#qmenu'); if (m) m.remove(); }
+
+/* palette clicks */
+$('#rail').addEventListener('click', e => { const b = e.target.closest('[data-add]'); if (b) addNode(b.dataset.add); });
+/* page thumbnails: click, rename, reorder by dragging, right-click menu */
+const thumbsEl = $('#thumbs');
+thumbsEl.addEventListener('click', e => { const t = e.target.closest('[data-tab]'); if (t && +t.dataset.tab !== cur) switchPage(+t.dataset.tab); });
+function renamePage(i) { const nm = prompt('Rename page', P.pages[i].name); if (nm && nm.trim()) { P.pages[i].name = nm.trim(); commit(); } }
+thumbsEl.addEventListener('dblclick', e => { const t = e.target.closest('[data-tab]'); if (t) renamePage(+t.dataset.tab); });
+let thDrag = null;
+thumbsEl.addEventListener('dragstart', e => { const t = e.target.closest('[data-tab]'); if (!t) return; thDrag = +t.dataset.tab; t.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'page'); });
+thumbsEl.addEventListener('dragend', () => { thDrag = null; thumbsEl.querySelectorAll('.th').forEach(x => x.classList.remove('dragging', 'dropb', 'dropa')); });
+thumbsEl.addEventListener('dragover', e => {
+  if (thDrag === null) return; e.preventDefault(); e.stopPropagation();
+  const t = e.target.closest('[data-tab]'); thumbsEl.querySelectorAll('.th').forEach(x => x.classList.remove('dropb', 'dropa')); if (!t) return;
+  const r = t.getBoundingClientRect(); t.classList.add(e.clientY < r.top + r.height / 2 ? 'dropb' : 'dropa');
+});
+thumbsEl.addEventListener('drop', e => {
+  if (thDrag === null) return; e.preventDefault(); e.stopPropagation();
+  const t = e.target.closest('[data-tab]'); if (!t) return;
+  const r = t.getBoundingClientRect(); let to = +t.dataset.tab + (e.clientY < r.top + r.height / 2 ? 0 : 1), from = thDrag; thDrag = null;
+  const curId = page().id, [p] = P.pages.splice(from, 1); if (to > from) to--; P.pages.splice(to, 0, p); cur = P.pages.findIndex(x => x.id === curId); commit();
+});
+thumbsEl.addEventListener('contextmenu', e => {
+  const t = e.target.closest('[data-tab]'); if (!t) return; e.preventDefault(); const i = +t.dataset.tab; if (i !== cur) switchPage(i);
+  hideQMenu(); const m = document.createElement('div'); m.id = 'qmenu';
+  m.innerHTML = `<div class="qh">${esc(P.pages[i].name)}</div><button data-p="ren">✎ Rename…</button><button data-p="dup">⧉ Duplicate page</button><button data-p="up">↑ Move up</button><button data-p="dn">↓ Move down</button><button data-p="del" style="color:#ef4444">🗑 Delete page</button>`;
+  document.body.appendChild(m); m.style.left = Math.min(e.clientX, innerWidth - m.offsetWidth - 8) + 'px'; m.style.top = Math.min(e.clientY, innerHeight - m.offsetHeight - 8) + 'px';
+  m.onclick = ev => { const b = ev.target.closest('[data-p]'); if (!b) return; hideQMenu(); ({ ren: () => renamePage(i), dup: () => addPage(true), up: () => movePage(-1), dn: () => movePage(1), del: deletePage })[b.dataset.p](); };
+  setTimeout(() => document.addEventListener('pointerdown', hideQMenu, { once: true, capture: true }), 0);
+});
+
+/* ═══════════════ RICH-TEXT EDITING ═══════════════ */
+const edEl = $('#editor'), edBar = $('#editbar');
+function runsToHtml(runs, heading) {
+  const paras = [[]];
+  runs.forEach(r => String(r.t).split('\n').forEach((p, i) => { if (i > 0) paras.push([]); paras[paras.length - 1].push({ ...r, t: p }); }));
+  return paras.map(pr => '<div>' + (pr.map(r => { if (r.t === '') return ''; let h = esc(r.t); if (r.b === 1) h = `<b>${h}</b>`; else if (r.b === 0) h = `<span style="font-weight:400">${h}</span>`; if (r.i) h = `<i>${h}</i>`; if (r.u) h = `<a href="${esc(r.u)}">${h}</a>`; return h; }).join('') || '<br>') + '</div>').join('');
+}
+function domToRuns(root, base, heading) {
+  const out = []; let para = 0, first = true;
+  const push = (t, el) => {
+    if (!t) return; const cs = getComputedStyle(el); const bold = (parseInt(cs.fontWeight) || 400) >= 600, ital = cs.fontStyle === 'italic', a = el.closest('a');
+    const o = { t }; if (!(heading && para === 0) && bold !== !!base) o.b = bold ? 1 : 0; if (ital) o.i = 1; if (a && a.getAttribute('href')) o.u = a.getAttribute('href'); out.push(o);
+  };
+  const walk = (node, topLevel) => {
+    node.childNodes.forEach(c => {
+      if (c.nodeType === 3) push(c.nodeValue.replace(/ /g, ' ').replace(/[\r\n]+/g, ' '), c.parentElement);
+      else if (c.nodeName === 'BR') { if (!(c.parentElement && c.parentElement.childNodes.length === 1)) { out.push({ t: '\n' }); para++; } }
+      else if (/^(DIV|P|LI)$/.test(c.nodeName)) { if (!first) { out.push({ t: '\n' }); para++; } first = false; walk(c); }
+      else walk(c);
+    });
+  };
+  walk(root);
+  const m = [];
+  out.forEach(o => { const p = m[m.length - 1]; if (p && p.b === o.b && p.i === o.i && p.u === o.u) p.t += o.t; else m.push(o); });
+  return m.length ? m : [{ t: '' }];
+}
+function startEdit(id, selectAll) {
+  const n = findNode(page(), id); if (!n) return;
+  if (editing) commitEdit();
+  editing = { id }; const st = styleOf(n);
+  edEl.className = st.heading ? 'heading' : ''; edEl.classList.remove('hidden');
+  edEl.innerHTML = runsToHtml(n.text, st.heading);
+  render(); positionEditor();
+  edEl.focus();
+  const rg = document.createRange(); rg.selectNodeContents(edEl); const s = getSelection(); s.removeAllRanges();
+  if (!selectAll) rg.collapse(false); s.addRange(rg);
+  buildEditBar();
+}
+function positionEditor() {
+  if (!editing) return; const n = findNode(page(), editing.id); if (!n) return;
+  const b = nodeBox(n), st = b.st, k = view.k;
+  Object.assign(edEl.style, { left: (view.tx + b.tx * k) + 'px', top: (view.ty + b.ty * k) + 'px', width: b.twid + 'px', fontSize: st.fs + 'px', lineHeight: P.style.lh, textAlign: st.align,
+    color: st.tc, fontWeight: st.bold ? 700 : 400, transform: `scale(${k})`, '--hc': st.hc });
+  const first = edEl.firstElementChild; if (first && st.heading) { first.style.color = st.hc; first.style.fontSize = (st.fs * 1.2) + 'px'; first.style.fontWeight = 700; }
+  Array.from(edEl.children).forEach((c, i) => { if (!(st.heading && i === 0)) { c.style.color = ''; c.style.fontSize = ''; c.style.fontWeight = ''; } });
+  const bar = edBar, bw = bar.offsetWidth || 220;
+  bar.style.left = clamp(view.tx + b.x * k, 8, stage.clientWidth - bw - 8) + 'px'; bar.style.top = Math.max(8, view.ty + b.y * k - 44) + 'px';
+}
+function buildEditBar() {
+  edBar.classList.remove('hidden');
+  edBar.innerHTML = `<button data-ec="bold" title="Bold (⌘B)"><b>B</b></button><button data-ec="italic" title="Italic (⌘I)"><i>I</i></button><div class="sep"></div><button data-ec="link" title="Add link (⌘K)">🔗 Link</button><button data-ec="unlink" title="Remove link">⛓‍💥</button><div class="sep"></div><button data-ec="done" title="Finish (Esc)">✓ Done</button>`;
+  setTimeout(positionEditor, 0);
+}
+edBar.addEventListener('mousedown', e => { if (!e.target.closest('input')) e.preventDefault(); });
+let savedRange = null;
+edBar.addEventListener('click', e => {
+  const b = e.target.closest('[data-ec]'); if (!b) return; const c = b.dataset.ec;
+  if (c === 'bold' || c === 'italic') { document.execCommand(c); onEditInput(); }
+  else if (c === 'unlink') { document.execCommand('unlink'); onEditInput(); }
+  else if (c === 'done') commitEdit();
+  else if (c === 'link') openLinkBar();
+});
+function openLinkBar() {
+  const s = getSelection(); if (!s.rangeCount) return; savedRange = s.getRangeAt(0).cloneRange();
+  let cur = ''; const a = (s.anchorNode && (s.anchorNode.nodeType === 3 ? s.anchorNode.parentElement : s.anchorNode).closest && (s.anchorNode.nodeType === 3 ? s.anchorNode.parentElement : s.anchorNode).closest('a')); if (a) cur = a.getAttribute('href');
+  edBar.innerHTML = `<input id="link-in" placeholder="Paste a web address, then press Enter" value="${esc(cur)}"><button data-lk="ok">Apply</button><button data-lk="x">✕</button>`;
+  const inp = $('#link-in'); inp.focus(); inp.select();
+  inp.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); applyLink(inp.value); } else if (ev.key === 'Escape') { ev.preventDefault(); closeLinkBar(); } };
+  edBar.querySelector('[data-lk="ok"]').onclick = () => applyLink(inp.value); edBar.querySelector('[data-lk="x"]').onclick = closeLinkBar;
+}
+function closeLinkBar() { buildEditBar(); edEl.focus(); if (savedRange) { const s = getSelection(); s.removeAllRanges(); s.addRange(savedRange); } }
+function applyLink(v) {
+  v = v.trim(); edEl.focus(); const s = getSelection(); s.removeAllRanges(); if (savedRange) s.addRange(savedRange);
+  if (v) { if (!/^([a-z][a-z0-9+.-]*:|#)/i.test(v)) v = 'https://' + v; if (s.isCollapsed) document.execCommand('insertHTML', false, `<a href="${esc(v)}">${esc(v)}</a>`); else document.execCommand('createLink', false, v); }
+  else document.execCommand('unlink');
+  buildEditBar(); onEditInput();
+}
+function onEditInput() {
+  if (!editing) return; const n = findNode(page(), editing.id); if (!n) return; const st = styleOf(n);
+  n.text = domToRuns(edEl, st.bold, st.heading);
+  bc = new Map(); render(); positionEditor();
+}
+edEl.addEventListener('input', onEditInput);
+edEl.addEventListener('paste', e => { e.preventDefault(); const t = (e.clipboardData || window.clipboardData).getData('text/plain'); document.execCommand('insertText', false, t); });
+edEl.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { e.preventDefault(); commitEdit(); }
+  else if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); commitEdit(); }
+  else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openLinkBar(); }
+  else if ((e.metaKey || e.ctrlKey) && (e.key.toLowerCase() === 'b' || e.key.toLowerCase() === 'i')) { setTimeout(onEditInput, 0); }
+});
+edEl.addEventListener('blur', () => { setTimeout(() => { if (editing && !edBar.contains(document.activeElement) && document.activeElement !== edEl) commitEdit(); }, 60); });
+function commitEdit() {
+  if (!editing) return; const id = editing.id, n = findNode(page(), id);
+  if (n) { const st = styleOf(n); n.text = domToRuns(edEl, st.bold, st.heading); if (!n.text.some(r => r.t.trim() !== '')) n.text = [{ t: '' }]; }
+  editing = null; edEl.classList.add('hidden'); edBar.classList.add('hidden'); edEl.innerHTML = '';
+  if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+  commit();
+}
+
+/* ═══════════════ INSPECTOR ═══════════════ */
+const insp = $('#insp');
+function colorField(label, val, act, none) {
+  const v = (val || '').toUpperCase();
+  return `<div class="fld"><label>${label}</label><div class="sw-row">${SWATCHES.map(c => `<button class="sw${v === c ? ' on' : ''}" style="background:${c}" data-act="${act}" data-val="${c}" title="${c}"></button>`).join('')}${none ? `<button class="sw${val === 'none' ? ' on' : ''}" data-act="${act}" data-val="none" title="None">∅</button>` : ''}<input type="color" class="sw-pick" value="${val && val !== 'none' ? normCol(val).toLowerCase() : '#ffffff'}" data-act="${act}" data-input="1" title="Custom colour"></div></div>`;
+}
+const segBtns = (act, val, opts) => `<div class="seg">${opts.map(([v, l]) => `<button class="${val === v ? 'on' : ''}" data-act="${act}" data-val="${v}">${l}</button>`).join('')}</div>`;
+function renderInspector() {
+  const pg = page();
+  if (sel.edge) { insp.innerHTML = edgeInspector(pg); return; }
+  if (sel.nodes.length) { insp.innerHTML = nodeInspector(pg); return; }
+  if (sel.legend) { insp.innerHTML = `<h3>Legend</h3><p class="note">Drag the legend to move it. It lists every type marked “Show in legend”, using your global style — rename or recolour types in <b>Project style</b> (deselect to see it).</p><div class="btn-row" style="margin-top:12px"><button class="small-btn danger" data-act="legend.hide">Hide legend on this page</button></div>`; return; }
+  insp.innerHTML = projectInspector(pg);
+}
+function nodeInspector(pg) {
+  const ns = selNodes(), n = ns[0], st = styleOf(n), multi = ns.length > 1, same = k => ns.every(m => (m[k] ?? '') === (n[k] ?? ''));
+  const T = P.style.types;
+  let h = `<h3>${multi ? ns.length + ' boxes selected' : 'Box'} <small>${multi ? '' : esc(T[n.type].label)}</small></h3>`;
+  h += `<div class="row"><div class="fld"><label>Type</label><select data-act="n.type">${TYPE_ORDER.map(k => `<option value="${k}"${n.type === k && same('type') ? ' selected' : ''}>${esc(T[k].label)}</option>`).join('')}</select></div>
+        <div class="fld"><label>Shape</label><select data-act="n.shape">${[['', 'Type default'], ['rect', 'Rectangle'], ['round', 'Rounded'], ['pill', 'Pill'], ['diamond', 'Diamond']].map(([v, l]) => `<option value="${v}"${(n.shape || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div></div>`;
+  h += colorField('Fill', st.fill, 'n.fill', true) + colorField('Border', st.stroke, 'n.stroke', true) + colorField('Text colour', st.tc, 'n.tc');
+  h += `<div class="row"><div class="fld"><label>Font size</label><input type="number" min="8" max="80" step="0.5" value="${r1(st.fs)}" data-act="n.fs"></div><div class="fld"><label>Width</label><input type="number" min="90" max="900" step="4" value="${Math.round(multi ? st.w : nodeBox(n).w)}" data-act="n.w"></div></div>
+        <div class="fld"><label>Minimum height <span style="font-weight:400">(box still grows to fit its text)</span></label><input type="number" min="0" max="600" step="2" value="${Math.round(n.mh ?? st.minH)}" data-act="n.mh"></div>`;
+  h += `<div class="fld"><label>Text alignment</label>${segBtns('n.al', st.align, [['left', 'Left'], ['center', 'Center'], ['right', 'Right']])}</div>`;
+  h += `<label class="chk"><input type="checkbox" data-act="n.hd"${st.heading ? ' checked' : ''}> First line is a heading</label>`;
+  h += `<p class="note" style="margin-bottom:8px">Height grows with the text. Drag the corner handle to resize freely in any direction — the box never gets shorter than its text.</p>`;
+  h += `<div class="btn-row"><button class="small-btn" data-act="n.reset" title="Remove this box's own colour / size overrides">Reset to type style</button><button class="small-btn" data-act="n.toall" title="Make this box's look the default for its type, on every page">Use as ${esc(T[n.type].label)} style</button></div>`;
+  if (!multi) {
+    const L = n.link || {}, kind = L.page ? 'page' : L.url !== undefined ? 'url' : '';
+    h += `<div class="sect"><h3>Link whole box</h3><div class="fld"><select data-act="n.lk">${[['', 'No link'], ['url', 'Web address'], ['page', 'Jump to page']].map(([v, l]) => `<option value="${v}"${kind === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>`;
+    if (kind === 'url') h += `<div class="fld"><input type="text" placeholder="https://…" value="${esc(L.url || '')}" data-act="n.lkurl"></div>`;
+    if (kind === 'page') h += `<div class="fld"><select data-act="n.lkpage">${P.pages.map(p => `<option value="${p.id}"${L.page === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div>`;
+    h += `<p class="note">For links on individual words, double-click the box, select the words and press <b>⌘K</b>. ⌘-click a linked box to follow it.</p></div>`;
+  } else {
+    h += `<div class="sect"><h3>Align &amp; distribute</h3><div class="btn-row">${[['l', '⇤ Left'], ['c', '↔ Centre'], ['r', 'Right ⇥'], ['t', '⤒ Top'], ['m', '↕ Middle'], ['b', 'Bottom ⤓'], ['dh', '⇹ Space across'], ['dv', '⇳ Space down'], ['eqw', '↔ Same width'], ['eqh', '↕ Same height']].map(([v, l]) => `<button class="small-btn" data-act="al" data-val="${v}">${l}</button>`).join('')}</div></div>`;
+  }
+  h += `<div class="sect btn-row"><button class="small-btn" data-act="n.dup">Duplicate (⌘D)</button><button class="small-btn danger" data-act="n.del">Delete</button></div>`;
+  return h;
+}
+function edgeInspector(pg) {
+  const e = pg.edges.find(x => x.id === sel.edge); if (!e) return '';
+  const sides = [['', 'Auto'], ['t', 'Top'], ['r', 'Right'], ['b', 'Bottom'], ['l', 'Left']];
+  let h = `<h3>Arrow</h3>`;
+  h += `<div class="fld"><label>Label (e.g. Yes / No)</label><input type="text" data-act="e.label" value="${esc(e.label || '')}" placeholder="No label"></div>`;
+  h += `<div class="fld"><label>Line style</label>${segBtns('e.style', e.style || 'elbow', [['elbow', 'Elbow'], ['straight', 'Straight']])}</div>`;
+  h += `<div class="row"><div class="fld"><label>Leaves from</label><select data-act="e.fs">${sides.map(([v, l]) => `<option value="${v}"${(e.fs || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div><div class="fld"><label>Enters at</label><select data-act="e.ts">${sides.map(([v, l]) => `<option value="${v}"${(e.ts || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div></div>`;
+  h += colorField('Colour (blank = project default)', e.color || P.style.edge.color, 'e.color');
+  h += `<label class="chk"><input type="checkbox" data-act="e.dash"${e.dash ? ' checked' : ''}> Dashed</label><label class="chk"><input type="checkbox" data-act="e.arrow"${e.arrow !== false ? ' checked' : ''}> Arrowhead</label>`;
+  h += `<p class="note" style="margin-bottom:8px">Drag either end to re-attach it to another box. Drag the label to slide it along the line.</p>`;
+  h += `<div class="btn-row"><button class="small-btn" data-act="e.rev">⇄ Reverse direction</button><button class="small-btn danger" data-act="e.del">Delete arrow</button></div>`;
+  return h;
+}
+function projectInspector(pg) {
+  const T = P.style.types;
+  let h = `<h3>This page</h3><div class="fld"><label>Page name</label><input type="text" data-act="pg.name" value="${esc(pg.name)}"></div>`;
+  h += colorField('Page background', pg.bg, 'pg.bg');
+  h += `<label class="chk"><input type="checkbox" data-act="pg.legend"${pg.legend.show ? ' checked' : ''}> Show colour legend on this page</label>`;
+  h += `<div class="btn-row" style="margin-bottom:6px"><button class="small-btn" data-act="pg.tidy" title="Push boxes that overlap (or are too close) down until they clear each other">Fix overlaps</button></div>
+  <div class="sect" style="margin-top:12px;padding-top:10px"><h3 style="margin-bottom:6px">Working area</h3>
+  <p class="note" style="margin-bottom:8px">Page full? Add space — then everything is <b>scaled down to fit your paper</b> when you export. ${(() => { const A = area(pg); return A.k < 0.999 ? `Now: <b>${Math.round(A.cw)} × ${Math.round(A.ch)}</b> working units → prints at <b>${Math.round(A.k * 100)}%</b>.` : 'Now: same as the paper (prints at 100%).'; })()}</p>
+  <div class="btn-row" style="margin-bottom:6px"><button class="small-btn" data-act="pg.ext" data-val="r">＋ Right</button><button class="small-btn" data-act="pg.ext" data-val="b">＋ Bottom</button><button class="small-btn" data-act="pg.ext" data-val="l">＋ Left</button><button class="small-btn" data-act="pg.ext" data-val="t">＋ Top</button></div>
+  <div class="btn-row"><button class="small-btn" data-act="pg.compact" title="Resize the working area to hug your content, so it all prints scaled onto the page">⤢ Compact: fit all content</button><button class="small-btn" data-act="pg.ext0">Reset</button></div>
+  <p class="note" style="margin-top:6px">You can also drag the little handles on the page edges.</p></div>
+  <div class="btn-row" style="margin-top:12px"><button class="small-btn" onclick="addPage(true)">Duplicate page</button><button class="small-btn" onclick="movePage(-1)">← Move</button><button class="small-btn" onclick="movePage(1)">Move →</button><button class="small-btn danger" onclick="deletePage()">Delete page</button></div>`;
+  h += `<div class="sect"><h3>Project style <small>applies to all pages</small></h3>`;
+  { const pp = paper(), u = P.unit, cv = v => u === 'mm' ? (v / 96 * 25.4).toFixed(1).replace(/\.0$/, '') : +(v / 96).toFixed(2);
+    h += `<div class="fld"><label>Paper size <span style="font-weight:400">(default US Letter 8.5 × 11 in)</span></label><select data-act="proj.size">${Object.entries(SIZES).map(([k, v]) => `<option value="${k}"${P.size === k ? ' selected' : ''}>${v.label}</option>`).join('')}<option value="custom"${P.size === 'custom' ? ' selected' : ''}>Custom size…</option></select></div>
+    <div class="row"><div class="fld"><label>Width</label><input type="number" min="2" step="${u === 'mm' ? 1 : 0.05}" value="${cv(pp.w)}" data-act="proj.w"></div><div class="fld"><label>Height</label><input type="number" min="2" step="${u === 'mm' ? 1 : 0.05}" value="${cv(pp.h)}" data-act="proj.h"></div><div class="fld"><label>Unit</label><select data-act="proj.unit"><option value="in"${u === 'in' ? ' selected' : ''}>inches</option><option value="mm"${u === 'mm' ? ' selected' : ''}>mm</option></select></div></div>
+    <div class="btn-row" style="margin-bottom:10px"><button class="small-btn" data-act="proj.rot">↻ Rotate (portrait ⇄ landscape)</button></div>`; }
+  h += colorField('Arrow colour', P.style.edge.color, 'edge.color');
+  h += `<div class="row"><div class="fld"><label>Arrow thickness</label><input type="number" min="1" max="6" step="0.5" value="${P.style.edge.width}" data-act="edge.width"></div><div class="fld"><label>Text spacing</label><input type="number" min="1" max="1.8" step="0.02" value="${P.style.lh}" data-act="lh"></div></div>`;
+  h += `<p class="note" style="margin-bottom:8px">Box types. Editing one changes <b>every</b> box of that type on <b>every</b> page (boxes with their own override keep it).</p>`;
+  TYPE_ORDER.forEach(k => {
+    const t = T[k], open = (renderInspector.open || {})[k] ? ' open' : '';
+    h += `<details class="ty" data-ty="${k}"${open}><summary><span class="chip" style="background:${t.fill === 'none' ? '#fff' : t.fill};border-color:${t.stroke === 'none' ? 'rgba(0,0,0,.2)' : t.stroke}"></span>${esc(t.label)}</summary><div class="inner">`;
+    h += `<div class="fld"><label>Name</label><input type="text" data-act="ty.${k}.label" value="${esc(t.label)}"></div>`;
+    h += colorField('Fill', t.fill, `ty.${k}.fill`, true) + colorField('Border', t.stroke, `ty.${k}.stroke`, true) + colorField('Text', t.tc, `ty.${k}.tc`);
+    if (t.heading) h += colorField('Heading text', t.hc, `ty.${k}.hc`);
+    h += `<div class="row"><div class="fld"><label>Font size</label><input type="number" min="8" max="80" step="0.5" value="${t.fs}" data-act="ty.${k}.fs"></div><div class="fld"><label>Std width</label><input type="number" min="90" max="900" step="4" value="${t.w}" data-act="ty.${k}.w"></div></div>`;
+    h += `<div class="row"><div class="fld"><label>Shape</label><select data-act="ty.${k}.shape">${[['rect', 'Rectangle'], ['round', 'Rounded'], ['pill', 'Pill'], ['diamond', 'Diamond'], ['none', 'No box']].map(([v, l]) => `<option value="${v}"${t.shape === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div><div class="fld"><label>Min height</label><input type="number" min="0" max="400" step="2" value="${t.minH}" data-act="ty.${k}.minH"></div></div>`;
+    h += `<label class="chk"><input type="checkbox" data-act="ty.${k}.bold"${t.bold ? ' checked' : ''}> Bold text</label><label class="chk"><input type="checkbox" data-act="ty.${k}.legend"${t.legend ? ' checked' : ''}> Show in legend</label>`;
+    h += `</div></details>`;
+  });
+  h += `</div>`;
+  h += `<div class="sect"><h3>Tips</h3><p class="note">• Select a box and click a type on the left to add the next step below it, already linked.<br>• Drag from a dot to empty space to create a connected box.<br>• Hold <b>Alt</b> while dragging to turn off snapping.<br>• <b>Export PDF</b> keeps all your pages <i>and</i> hides the editable diagram inside the file — drop that PDF back here any time to continue editing.</p></div>`;
+  return h;
+}
+insp.addEventListener('toggle', e => { const d = e.target.closest && e.target.closest('details.ty'); if (d) { renderInspector.open = renderInspector.open || {}; renderInspector.open[d.dataset.ty] = d.open; } }, true);
+
+function applyAct(act, val, isInput) {
+  const pg = page(), ns = selNodes(), e = sel.edge && pg.edges.find(x => x.id === sel.edge), key = isInput ? act : null;
+  let refresh = !isInput;
+  const setN = (k, v) => ns.forEach(n => { if (v === '' || v == null) delete n[k]; else n[k] = v; });
+  switch (act) {
+    case 'n.fill': case 'n.stroke': case 'n.tc': setN(act.slice(2), val === 'none' ? 'none' : normCol(val)); break;
+    case 'n.fs': setN('fs', val === '' ? '' : clamp(parseFloat(val) || 14, 6, 120)); break;
+    case 'n.w': { const v = parseFloat(val); if (!v) return; ns.forEach(n => n.w = clamp(Math.round(v), 60, 1000)); break; }
+    case 'n.al': setN('al', val); break;
+    case 'n.hd': ns.forEach(n => n.hd = val ? 1 : 0); break;
+    case 'n.mh': { const v = parseFloat(val); if (isNaN(v)) return; ns.forEach(n => n.mh = clamp(v, 0, 800)); break; }
+    case 'n.shape': setN('shape', val); break;
+    case 'n.type': ns.forEach(n => { n.type = val; ['fill', 'stroke', 'tc', 'fs', 'shape', 'al', 'w', 'mh', 'hd'].forEach(k => delete n[k]); }); break;
+    case 'n.reset': ns.forEach(n => ['fill', 'stroke', 'tc', 'fs', 'shape', 'al', 'w', 'mh', 'hd'].forEach(k => delete n[k])); break;
+    case 'n.toall': { const n = ns[0], st = styleOf(n), t = P.style.types[n.type]; Object.assign(t, { fill: st.fill, stroke: st.stroke, tc: st.tc, fs: st.fs, shape: st.shape, align: st.align }); P.pages.forEach(p => p.nodes.forEach(m => { if (m.type === n.type) ['fill', 'stroke', 'tc', 'fs', 'shape', 'al'].forEach(k => delete m[k]); })); toast(`All ${t.label} boxes now match`); break; }
+    case 'n.lk': { const n = ns[0]; if (val === '') delete n.link; else if (val === 'url') n.link = { url: '' }; else n.link = { page: P.pages[0].id }; break; }
+    case 'n.lkurl': { let v = val.trim(); if (v && !/^([a-z][a-z0-9+.-]*:|#)/i.test(v)) v = 'https://' + v; ns[0].link = { url: v }; refresh = false; break; }
+    case 'n.lkpage': ns[0].link = { page: val }; break;
+    case 'n.dup': duplicateSelection(); return;
+    case 'n.del': deleteSelection(); return;
+    case 'al': alignSel(val); return;
+    case 'e.label': if (e) { if (val) e.label = val; else delete e.label; } refresh = false; break;
+    case 'e.style': e.style = val; break;
+    case 'e.fs': if (val) e.fs = val; else delete e.fs; break;
+    case 'e.ts': if (val) e.ts = val; else delete e.ts; break;
+    case 'e.color': e.color = normCol(val); break;
+    case 'e.dash': e.dash = !!val; refresh = false; break;
+    case 'e.arrow': e.arrow = !!val; refresh = false; break;
+    case 'e.rev': { const f = e.from, t = e.to, fs = e.fs, ts = e.ts; e.from = t; e.to = f; if (ts) e.fs = ts; else delete e.fs; if (fs) e.ts = fs; else delete e.ts; break; }
+    case 'e.del': deleteSelection(); return;
+    case 'legend.hide': pg.legend.show = false; sel.legend = false; break;
+    case 'pg.tidy': { resolveOverlaps(pg); toast('Boxes nudged apart'); break; }
+    case 'pg.name': pg.name = val || 'Page'; refresh = false; break;
+    case 'pg.bg': pg.bg = normCol(val); break;
+    case 'pg.legend': pg.legend.show = !!val; refresh = false; break;
+    case 'proj.size': { const pp = paper(); P.size = val; if (val === 'custom') P.custom = { w: pp.w, h: pp.h }; setTimeout(fitView, 0); break; }
+    case 'proj.w': case 'proj.h': { const v = parseFloat(val); if (!v || v <= 0) return; const px = clamp(Math.round(P.unit === 'mm' ? v / 25.4 * 96 : v * 96), 192, 5000), pp = paper(); P.custom = { w: pp.w, h: pp.h }; P.custom[act === 'proj.w' ? 'w' : 'h'] = px; P.size = 'custom'; refresh = false; break; }
+    case 'proj.unit': P.unit = val === 'mm' ? 'mm' : 'in'; break;
+    case 'proj.rot': { const pp = paper(), pair = { 'letter-p': 'letter-l', 'letter-l': 'letter-p', 'a4-p': 'a4-l', 'a4-l': 'a4-p' }[P.size]; if (pair) P.size = pair; else { P.size = 'custom'; P.custom = { w: pp.h, h: pp.w }; } setTimeout(fitView, 0); break; }
+    case 'pg.ext': { const p = paper(); extendPage(pg, val, Math.round((val === 'l' || val === 'r' ? p.w : p.h) * 0.25)); setTimeout(fitView, 0); break; }
+    case 'pg.ext0': { delete pg.cw; delete pg.ch; setTimeout(fitView, 0); break; }
+    case 'pg.compact': { compactPage(pg); setTimeout(fitView, 0); toast(area(pg).k < 0.999 ? `Compacted — prints at ${Math.round(area(pg).k * 100)}% to fit the page` : 'Everything already fits on the paper'); break; }
+    case 'edge.color': P.style.edge.color = normCol(val); break;
+    case 'edge.width': P.style.edge.width = clamp(parseFloat(val) || 2, 1, 8); refresh = false; break;
+    case 'lh': P.style.lh = clamp(parseFloat(val) || 1.28, 1, 2); refresh = false; break;
+    default:
+      if (act.startsWith('ty.')) {
+        const [, k, prop] = act.split('.'), t = P.style.types[k];
+        if (prop === 'label') { t.label = val || k; refresh = false; }
+        else if (['fill', 'stroke', 'tc', 'hc'].includes(prop)) t[prop] = val === 'none' ? 'none' : normCol(val);
+        else if (['fs', 'w', 'minH'].includes(prop)) { const v = parseFloat(val); if (isNaN(v)) return; t[prop] = v; refresh = false; }
+        else if (prop === 'shape') t.shape = val;
+        else if (prop === 'bold' || prop === 'legend') { t[prop] = !!val; refresh = false; }
+      }
+  }
+  commit(key, refresh && !isInput);
+  if (!refresh || isInput) { /* keep focus in inspector field */ }
+  if (act === 'pg.name') renderTabs();
+}
+insp.addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-act]'); if (!b) return; ev.preventDefault();
+  applyAct(b.dataset.act, b.dataset.val !== undefined ? b.dataset.val : '', false);
+});
+insp.addEventListener('input', ev => {
+  const t = ev.target; if (!t.dataset || !t.dataset.act) return;
+  if (t.tagName === 'BUTTON' || t.tagName === 'SELECT') return;
+  if (t.type === 'checkbox') return;
+  applyAct(t.dataset.act, t.value, true);
+});
+insp.addEventListener('change', ev => {
+  const t = ev.target; if (!t.dataset || !t.dataset.act) return;
+  if (t.tagName === 'SELECT') applyAct(t.dataset.act, t.value, false);
+  else if (t.type === 'checkbox') applyAct(t.dataset.act, t.checked, false);
+  else if (t.type === 'color') { renderInspector(); }
+  else if (t.type === 'number' || t.type === 'text') { renderInspector(); if (t.dataset.act.startsWith('proj.')) fitView(); }
+});
+$('#proj-title').addEventListener('input', e => { P.title = e.target.value; snap('title'); schedulePersist(); });
+
+/* ═══════════════ KEYBOARD ═══════════════ */
+document.addEventListener('keydown', e => {
+  const tg = e.target, typing = tg && (/^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName) || tg.isContentEditable);
+  if (e.code === 'Space' && !typing) { if (!spaceDown) { spaceDown = true; svg.classList.add('pan'); } e.preventDefault(); return; }
+  if (typing) return;
+  const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase();
+  if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+  else if (mod && k === 'y') { e.preventDefault(); redo(); }
+  else if (mod && k === 'd') { e.preventDefault(); duplicateSelection(); }
+  else if (mod && k === 'c') { copySelection(); }
+  else if (mod && k === 'v') { e.preventDefault(); pasteClipboard(); }
+  else if (mod && k === 'a') { e.preventDefault(); sel = { nodes: page().nodes.map(n => n.id), edge: null, legend: false }; renderInspector(); renderOverlay(); }
+  else if (mod && k === 's') { e.preventDefault(); exportPDF(); }
+  else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteSelection(); }
+  else if (e.key === 'Enter' && sel.nodes.length === 1) { e.preventDefault(); startEdit(sel.nodes[0]); }
+  else if (e.key === 'Escape') { sel = { nodes: [], edge: null, legend: false }; renderInspector(); renderOverlay(); }
+  else if (e.key.startsWith('Arrow') && sel.nodes.length) {
+    e.preventDefault(); const st = e.shiftKey ? 10 : 1, d = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, -st], ArrowDown: [0, st] }[e.key];
+    selNodes().forEach(n => { n.x += d[0]; n.y += d[1]; }); snap('nudge'); schedulePersist(); render();
+  }
+  else if (k === '=' || k === '+') zoomBy(1.2); else if (k === '-') zoomBy(1 / 1.2); else if (k === '0') fitView();
+});
+document.addEventListener('keyup', e => { if (e.code === 'Space') { spaceDown = false; svg.classList.remove('pan'); } });
+
+/* ═══════════════ PDF WRITER (no libraries) ═══════════════ */
+const CP1252 = { '–': 0x96, '—': 0x97, '•': 0x95, '‘': 0x91, '’': 0x92, '“': 0x93, '”': 0x94, '…': 0x85, '™': 0x99, '€': 0x80, ' ': 0x20 };
+let pdfLossy = 0;
+function pdfStr(s) {
+  let o = '';
+  for (const ch of s) {
+    let c = ch.codePointAt(0);
+    if (CP1252[ch] !== undefined) c = CP1252[ch]; else if (c > 255 || (c >= 127 && c < 160)) { c = 63; pdfLossy++; }
+    if (c === 40 || c === 41 || c === 92) o += '\\' + String.fromCharCode(c); else if (c < 32 || c > 126) o += '\\' + c.toString(8).padStart(3, '0'); else o += String.fromCharCode(c);
+  }
+  return '(' + o + ')';
+}
+const hexStr16 = s => '<FEFF' + Array.from(s).map(ch => { const c = ch.codePointAt(0); if (c > 0xFFFF) { const h = ((c - 0x10000) >> 10) + 0xD800, l = ((c - 0x10000) & 0x3FF) + 0xDC00; return h.toString(16).padStart(4, '0') + l.toString(16).padStart(4, '0'); } return c.toString(16).padStart(4, '0'); }).join('') + '>';
+const pn = v => { v = Math.round(v * 100) / 100; return (Object.is(v, -0) ? 0 : v).toString(); };
+const pcol = h => hex2rgb(h).map(v => (v / 255).toFixed(3)).join(' ');
+function pdfPath(segs) { return segs.map(s => s[0] === 'M' ? `${pn(s[1])} ${pn(s[2])} m` : s[0] === 'L' ? `${pn(s[1])} ${pn(s[2])} l` : s[0] === 'C' ? `${s.slice(1).map(pn).join(' ')} c` : 'h').join('\n'); }
+function pdfText(p, ops) {
+  // split into runs: ✓/✔ use ZapfDingbats (F5), everything else Helvetica family
+  const font = p.b ? (p.i ? 'F4' : 'F2') : (p.i ? 'F3' : 'F1'); let x = p.x;
+  const parts = p.s.split(/(✓|✔)/).filter(Boolean);
+  parts.forEach(part => {
+    const z = part === '✓' || part === '✔';
+    ops.push(`BT /${z ? 'F5' : font} ${pn(p.size)} Tf ${pcol(p.fill)} rg 1 0 0 -1 ${pn(x)} ${pn(p.y)} Tm ${z ? '(\\063)' : pdfStr(part)} Tj ET`);
+    x += z ? 0.8 * p.size : tw(part, p.b, p.size);
+  });
+}
+function pageContent(pg, W, H, pageObjOf, proj) {
+  const sc = buildScene(pg), ops = [], annots = [];
+  ops.push(`q ${PT} 0 0 ${-PT} 0 ${pn(H * PT)} cm`);
+  const A = area(pg, proj);
+  ops.push(`${pcol(pg.bg)} rg 0 0 ${W} ${H} re f`);
+  ops.push(`${A.k.toFixed(5)} 0 0 ${A.k.toFixed(5)} ${pn(A.ox)} ${pn(A.oy)} cm`);
+  sc.items.forEach(it => {
+    it.prims.forEach(p => {
+      if (p.t === 'text') { pdfText(p, ops); return; }
+      const fill = p.fill && p.fill !== 'none', stroke = !!p.stroke; if (!fill && !stroke) return;
+      let s = '';
+      if (fill) s += `${pcol(p.fill)} rg `; if (stroke) s += `${pcol(p.stroke)} RG ${pn(p.sw || 1)} w 1 j 1 J ${p.dash ? `[${p.dash.join(' ')}] 0 d ` : '[] 0 d '}`;
+      ops.push(`${s}\n${pdfPath(p.segs)}\n${fill && stroke ? 'B' : fill ? 'f' : 'S'}`);
+    });
+    it.links.forEach(L => {
+      const lx = L.x * A.k + A.ox, ly = L.y * A.k + A.oy, lw = L.w * A.k, lh = L.h * A.k, x1 = lx * PT, x2 = (lx + lw) * PT, y1 = (H - ly - lh) * PT, y2 = (H - ly) * PT;
+      if (L.page) { const i = P.pages.findIndex(p => p.id === L.page); if (i >= 0) annots.push(`<< /Type /Annot /Subtype /Link /Rect [${[x1, y1, x2, y2].map(pn).join(' ')}] /Border [0 0 0] /Dest [${pageObjOf(i)} 0 R /Fit] >>`); }
+      else if (L.url) annots.push(`<< /Type /Annot /Subtype /Link /Rect [${[x1, y1, x2, y2].map(pn).join(' ')}] /Border [0 0 0] /A << /S /URI /URI ${pdfStr(encodeURI(L.url).replace(/[^\x20-\x7e]/g, ''))} >> >>`);
+    });
+  });
+  ops.push('Q');
+  return { content: ops.join('\n'), annots };
+}
+const latin1 = s => { const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i) & 255; return u; };
+function buildPdf(proj) {
+  const sz = paper(proj), Wpt = pn(sz.w * PT), Hpt = pn(sz.h * PT), n = proj.pages.length;
+  const parts = [], offs = {}; let off = 0; pdfLossy = 0;
+  const push = x => { const u = typeof x === 'string' ? latin1(x) : x; parts.push(u); off += u.length; };
+  const obj = (num, body) => { offs[num] = off; push(`${num} 0 obj\n`); push(body); push('\nendobj\n'); };
+  const stream = (num, dict, bytes) => { offs[num] = off; push(`${num} 0 obj\n<< ${dict} /Length ${bytes.length} >>\nstream\n`); push(bytes); push('\nendstream\nendobj\n'); };
+  const pageObj = i => 11 + 2 * i, contObj = i => 12 + 2 * i, outRoot = 11 + 2 * n;
+  push('%PDF-1.7\n%\xE2\xE3\xCF\xD3\n');
+  const json = new TextEncoder().encode(JSON.stringify({ ...proj, savedAt: new Date().toISOString() }));
+  obj(1, `<< /Type /Catalog /Pages 2 0 R /Outlines ${outRoot} 0 R /PageMode /UseOutlines /Names << /EmbeddedFiles << /Names [(algorithm-studio-project.json) 10 0 R] >> >> /AF [10 0 R] /ViewerPreferences << /DisplayDocTitle true >> >>`);
+  obj(2, `<< /Type /Pages /Kids [${proj.pages.map((_, i) => pageObj(i) + ' 0 R').join(' ')}] /Count ${n} >>`);
+  [['Helvetica'], ['Helvetica-Bold'], ['Helvetica-Oblique'], ['Helvetica-BoldOblique'], ['ZapfDingbats']].forEach(([f], i) => obj(3 + i, `<< /Type /Font /Subtype /Type1 /BaseFont /${f}${i < 4 ? ' /Encoding /WinAnsiEncoding' : ''} >>`));
+  const d = new Date(), pad = v => String(v).padStart(2, '0'), pdate = `D:${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}Z`;
+  obj(8, `<< /Title ${hexStr16(proj.title)} /Creator (Algorithm Studio - jacobswift.me) /Producer (Algorithm Studio) /CreationDate (${pdate}) >>`);
+  stream(9, `/Type /EmbeddedFile /Subtype /application#2Fjson /Params << /Size ${json.length} >>`, json);
+  obj(10, `<< /Type /Filespec /F (algorithm-studio-project.json) /UF (algorithm-studio-project.json) /Desc (Algorithm Studio project data - open this PDF in Algorithm Studio to keep editing) /AFRelationship /Data /EF << /F 9 0 R /UF 9 0 R >> >>`);
+  const saved = { P, cur }; P = proj;                    // scene builders read the global project
+  try {
+    proj.pages.forEach((pg, i) => {
+      cur = i; const pc = pageContent(pg, sz.w, sz.h, pageObj, proj);
+      obj(pageObj(i), `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${Wpt} ${Hpt}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R /F5 7 0 R >> >> /Contents ${contObj(i)} 0 R /Annots [${pc.annots.join(' ')}] >>`);
+      const bytes = latin1(pc.content); stream(contObj(i), '', bytes);
+    });
+  } finally { P = saved.P; cur = saved.cur; }
+  obj(outRoot, `<< /Type /Outlines /First ${outRoot + 1} 0 R /Last ${outRoot + n} 0 R /Count ${n} >>`);
+  proj.pages.forEach((pg, i) => obj(outRoot + 1 + i, `<< /Title ${hexStr16(pg.name)} /Parent ${outRoot} 0 R /Dest [${pageObj(i)} 0 R /Fit] ${i > 0 ? `/Prev ${outRoot + i} 0 R` : ''} ${i < n - 1 ? `/Next ${outRoot + 2 + i} 0 R` : ''} >>`));
+  const total = outRoot + n + 1, xref = off;
+  let x = `xref\n0 ${total}\n0000000000 65535 f \n`;
+  for (let i = 1; i < total; i++) x += String(offs[i]).padStart(10, '0') + ' 00000 n \n';
+  push(x + `trailer\n<< /Size ${total} /Root 1 0 R /Info 8 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  const out = new Uint8Array(off); let p = 0; parts.forEach(u => { out.set(u, p); p += u.length; });
+  out.lossy = pdfLossy; return out;
+}
+const slug = s => (s || 'algorithm').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'algorithm';
+function download(bytes, name, type) {
+  const url = URL.createObjectURL(new Blob([bytes], { type })), a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+function exportPDF() {
+  closeMenu(); if (editing) commitEdit();
+  try {
+    const bytes = buildPdf(P); download(bytes, slug(P.title) + '.pdf', 'application/pdf');
+    toast(bytes.lossy ? `PDF exported — ${bytes.lossy} symbol(s) outside standard PDF fonts were printed as “?”` : `PDF exported (${P.pages.length} page${P.pages.length > 1 ? 's' : ''}) · re-open it here any time to keep editing`);
+  } catch (err) { console.error(err); toast('Sorry — the PDF could not be built: ' + err.message); }
+}
+function saveJSON() { closeMenu(); download(new TextEncoder().encode(JSON.stringify(P, null, 1)), slug(P.title) + '.algorithm.json', 'application/json'); toast('Project file saved'); }
+function exportPNG() {
+  closeMenu(); if (editing) commitEdit(); const sz = paper(), sc = 2;
+  const img = new Image(); img.onload = () => { const c = document.createElement('canvas'); c.width = sz.w * sc; c.height = sz.h * sc; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); c.toBlob(b => { const u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = slug(P.title) + '-' + slug(page().name) + '.png'; a.click(); setTimeout(() => URL.revokeObjectURL(u), 2000); }, 'image/png'); };
+  img.onerror = () => toast('PNG export failed in this browser — use PDF'); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(standaloneSvg(page(), 1));
+}
+
+/* ═══════════════ OPEN (PDF with embedded data, or .json) ═══════════════ */
+async function inflate(u8) { const ds = new DecompressionStream('deflate'); const w = ds.writable.getWriter(); w.write(u8); w.close(); return new Uint8Array(await new Response(ds.readable).arrayBuffer()); }
+async function extractFromPdf(buf) {
+  const u8 = new Uint8Array(buf); let s = ''; for (let i = 0; i < u8.length; i += 32768) s += String.fromCharCode.apply(null, u8.subarray(i, i + 32768));
+  const tryParse = bytes => { try { const o = JSON.parse(new TextDecoder().decode(bytes)); return o && o.app === 'algorithm-studio' ? o : null; } catch (e) { return null; } };
+  // 1) our own files: the JSON sits uncompressed in the attachment stream
+  let i = s.indexOf('{"app":"algorithm-studio"');
+  while (i >= 0) { const end = s.indexOf('\nendstream', i); if (end > 0) { const o = tryParse(u8.subarray(i, end)); if (o) return o; } i = s.indexOf('{"app":"algorithm-studio"', i + 10); }
+  // 2) PDFs re-saved by another tool: look for compressed embedded-file streams
+  const re = /\/EmbeddedFile/g; let m;
+  while ((m = re.exec(s))) {
+    const st = s.indexOf('stream', m.index); if (st < 0) continue; let a = st + 6; if (s[a] === '\r') a++; if (s[a] === '\n') a++; const e = s.indexOf('endstream', a); if (e < 0) continue;
+    const dict = s.slice(Math.max(0, st - 400), st); let bytes = u8.subarray(a, e);
+    try { if (/FlateDecode/.test(dict)) bytes = await inflate(bytes); const o = tryParse(bytes); if (o) return o; } catch (err) {}
+  }
+  return null;
+}
+async function openFile(file) {
+  if (!file) return;
+  try {
+    let proj = null;
+    if (/\.json$/i.test(file.name) || file.type === 'application/json') proj = JSON.parse(await file.text());
+    else proj = await extractFromPdf(await file.arrayBuffer());
+    if (!proj) { modal('No editable data found', 'That PDF doesn’t contain Algorithm Studio data, so I can’t rebuild the diagram from it. Only PDFs exported from this tool (and not flattened or printed to a new PDF) can be re-opened. A saved project file (.json) always works.', [['OK']]); return; }
+    proj = migrate(proj);
+    modal('Open “' + proj.title + '”?', `This replaces what’s on screen now (${P.pages.length} page${P.pages.length > 1 ? 's' : ''}). ${proj.pages.length} page${proj.pages.length > 1 ? 's' : ''} found: ${proj.pages.map(p => p.name).join(' · ')}.`,
+      [['Cancel'], ['Open it', () => { setProject(proj); toast('Opened — ready to edit'); }, 'primary']]);
+  } catch (err) { console.error(err); modal('Couldn’t open that file', 'It isn’t a valid Algorithm Studio PDF or project file.', [['OK']]); }
+}
+function setProject(p) { P = p; cur = 0; sel = { nodes: [], edge: null, legend: false }; for (const k in viewMemo) delete viewMemo[k]; undoStack = []; lastKey = null; snap(); persistNow(); renderAll(); fitView(); }
+function openFileDialog() { closeMenu(); $('#file-input').click(); }
+$('#file-input').addEventListener('change', e => { openFile(e.target.files[0]); e.target.value = ''; });
+let dragDepth = 0;
+window.addEventListener('dragenter', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { dragDepth++; $('#dropzone').classList.add('on'); } });
+window.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; $('#dropzone').classList.remove('on'); } });
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('drop', e => { e.preventDefault(); dragDepth = 0; $('#dropzone').classList.remove('on'); if (e.dataTransfer.files[0]) openFile(e.dataTransfer.files[0]); });
+
+/* ═══════════════ MISC UI ═══════════════ */
+function dismissHint() { $('#hint').classList.add('hidden'); try { localStorage.setItem('algo-studio-hint', 'off'); } catch (e) {} }
+function showHint() { closeMenu(); $('#hint').classList.remove('hidden'); try { localStorage.removeItem('algo-studio-hint'); } catch (e) {} }
+try { if (localStorage.getItem('algo-studio-hint') === 'off') $('#hint').classList.add('hidden'); } catch (e) {}
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 3600); }
+function modal(title, body, buttons) {
+  const bg = document.createElement('div'); bg.className = 'modal-bg';
+  bg.innerHTML = `<div class="modal"><h2>${esc(title)}</h2><p>${esc(body)}</p><div class="btns">${buttons.map(([l, , cls], i) => `<button class="toolbar-btn ${cls || ''}" data-i="${i}">${esc(l)}</button>`).join('')}</div></div>`;
+  bg.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) { bg.remove(); const f = buttons[+b.dataset.i][1]; if (f) f(); } else if (e.target === bg) bg.remove(); });
+  document.body.appendChild(bg);
+}
+function toggleMenu(e) { e.stopPropagation(); $('#file-menu').classList.toggle('open'); }
+function closeMenu() { $('#file-menu').classList.remove('open'); }
+document.addEventListener('click', e => { if (!e.target.closest('#file-menu')) closeMenu(); });
+function goQI(v) {
+  persistNow();
+  try { const raw = localStorage.getItem('fb-kdd-state'); if (raw) { const s = JSON.parse(raw); s.view = v; localStorage.setItem('fb-kdd-state', JSON.stringify(s)); } } catch (e) {}
+  location.href = '../';
+}
+function newBlank() { closeMenu(); modal('Start a blank algorithm?', 'Your current work is autosaved in this browser, but a new project replaces it. Export a PDF first if you want to keep it.', [['Cancel'], ['Start blank', () => { setProject(blankProject()); }, 'danger']]); }
+function loadVatExample() { closeMenu(); modal('Load the VAT Resource Algorithm?', 'This replaces what’s on screen with the example imported from your PowerPoint (7 pages).', [['Cancel'], ['Load it', () => setProject(vatProject()), 'primary']]); }
+
+/* ═══════════════ SEED: VAT Resource Algorithm (imported from the .pptx) ═══════════════ */
+const VAT_PAGES = /*VAT_SEED*/[{"id":"p1","name":"Overview","bg":"#06363D","nodes":[{"id":"s1n1","type":"panel","x":67,"y":384,"w":682,"h0":178,"text":[{"t":"How to use\n•  Start at the top of the relevant algorithm and work downward.\n•  At each decision, "},{"t":"Yes","b":1},{"t":" branches right; "},{"t":"No","b":1},{"t":" continues down.\n•  Consult VAT is always an available next step — place the consult in EPIC and notify the Charge RN. VAT comes to the bedside."}],"mh":178},{"id":"s1n2","type":"text","x":67,"y":144,"w":682,"h0":67,"text":[{"t":"Patient Vascular Access","b":1}],"tc":"#FFFFFF","fs":53.3},{"id":"s1n3","type":"text","x":67,"y":216,"w":682,"h0":67,"text":[{"t":"Resource Algorithm","b":1}],"tc":"#8FD4C8","fs":53.3},{"id":"s1n4","type":"text","x":69,"y":302,"w":662,"h0":58,"text":[{"t":"A clinical decision tool for labs, PIVs, and central lines — with a clear path to the Vascular Access Team (VAT)."}],"tc":"#CFEAE6","fs":17.3}],"edges":[],"legend":{"show":true,"x":67,"y":600}},{"id":"p2","name":"1 · Obtaining PIV","bg":"#FFFFFF","nodes":[{"id":"s2n1","type":"start","x":62,"y":123,"w":326,"h0":67,"text":[{"t":"Patient needs a PIV"}],"mh":67},{"id":"s2n2","type":"action","x":67,"y":491,"w":326,"h0":75,"text":[{"t":"Contact unit resources (Skilled inserter / PIV Champion, EDP, ultrasound guidance trained staff, etc.)"}],"mh":75},{"id":"s2n3","type":"decision","x":77,"y":595,"w":298,"h0":96,"text":[{"t":"Skilled attempts exhausted, staff unavailable, or access difficult?"}]},{"id":"s2n4","type":"consult","x":441,"y":583,"w":341,"h0":106,"text":[{"t":"Consult VAT","b":1},{"t":" for difficult access. Limit further attempts — protect the vein and the patient."}],"al":"left","mh":106},{"id":"s2n5","type":"resolved","x":63,"y":728,"w":326,"h0":67,"text":[{"t":"Access obtained ✓"}],"mh":67},{"id":"s2n6","type":"decision","x":77,"y":221,"w":298,"h0":96,"text":[{"t":"Is the IV urgent/emergent?"}]},{"id":"s2n7","type":"consult","x":451,"y":216,"w":341,"h0":106,"text":[{"t":"Initial attempt by clinician skilled in PIV placement. Call VAT for US","b":1}],"mh":106},{"id":"s2n8","type":"decision","x":77,"y":356,"w":298,"h0":96,"text":[{"t":"Is the IV difficult to access?"}]},{"id":"s2n9","type":"title","x":43,"y":40,"w":730,"h0":48,"text":[{"t":"Algorithm 1 — Obtaining Access"}]}],"edges":[{"id":"s2e10","style":"elbow","from":"s2n1","to":"s2n6","fs":"b","ts":"t"},{"id":"s2e11","style":"elbow","from":"s2n2","to":"s2n3","fs":"b","ts":"t"},{"id":"s2e12","style":"elbow","from":"s2n3","to":"s2n4","fs":"r","ts":"l","label":"Yes"},{"id":"s2e13","style":"elbow","from":"s2n3","to":"s2n5","fs":"b","ts":"t","label":"No"},{"id":"s2e14","style":"elbow","from":"s2n6","to":"s2n8","fs":"b","ts":"t","label":"No"},{"id":"s2e15","style":"elbow","from":"s2n6","to":"s2n7","fs":"r","ts":"l","label":"Yes"},{"id":"s2e16","style":"elbow","from":"s2n8","to":"s2n2","fs":"b","ts":"t","label":"No"},{"id":"s2e17","style":"elbow","from":"s2n8","to":{"x":434,"y":403},"fs":"r","label":"Yes"}]},{"id":"p3","name":"2 · Obtaining labs","bg":"#FFFFFF","nodes":[{"id":"s3n1","type":"action","x":431,"y":216,"w":341,"h0":106,"text":[{"t":"Utilize the current IV to try and draw blood. Reference the IV Catheter Blood Sampling Procedure in Lippincott. Make sure to apply the tourniquet first and apply heat.  Please attempt lab draw x2 before consulting VAT. \n"},{"t":"IV Catheter Blood Sampling Procedure","u":"https://procedures.lww.com/lnp/view.do?pId=7944919&hits=sampling,sample,iv,blood,samples,intravascular,sampled&a=true&ad=false&q=iv%20blood%20sampling"}],"shape":"round","al":"left","mh":106},{"id":"s3n2","type":"start","x":62,"y":123,"w":326,"h0":67,"text":[{"t":"Patient needs a lab draw"}],"mh":67},{"id":"s3n3","type":"decision","x":77,"y":221,"w":298,"h0":96,"text":[{"t":"Does the patient have an IV?"}]},{"id":"s3n4","type":"decision","x":77,"y":355,"w":298,"h0":96,"text":[{"t":"Is phlebotomy still in house?"}]},{"id":"s3n5","type":"action","x":432,"y":346,"w":341,"h0":115,"text":[{"t":"Working Hours: \n0630 - 2230 M-F\n 0630-2100 S-S\n Make sure to apply heat in advance to help!\n\nPhlebotomy doesn't go to NICU"}],"shape":"round","mh":115},{"id":"s3n6","type":"decision","x":77,"y":490,"w":298,"h0":96,"text":[{"t":"Does the patient have a CVC or port?"}]},{"id":"s3n7","type":"action","x":432,"y":475,"w":341,"h0":125,"text":[{"t":"You can utilize the central access for venous labs. \n\n"},{"t":"Nursing Protocol/Procedure: Blood Sample and Culture Collection from a CVC","u":"https://luriechildrens-my.sharepoint.com/:b:/g/personal/tlofgren_luriechildrens_org/IQCBG2nGeYMxQp3lKtxChmzDAZUd4CtohOFcvNsa3sEKffQ?e=tLDHTY"}],"shape":"round","al":"left","mh":125},{"id":"s3n8","type":"action","x":62,"y":619,"w":326,"h0":75,"text":[{"t":"Skilled RN or EDP able to draw labs on the unit."}],"mh":75},{"id":"s3n9","type":"decision","x":77,"y":725,"w":298,"h0":96,"text":[{"t":"Skilled attempts exhausted, or access difficult?"}]},{"id":"s3n10","type":"consult","x":432,"y":720,"w":341,"h0":106,"text":[{"t":"Consult VAT ","b":1},{"t":"for difficult access. Limit further attempts — protect the vein and the patient."}],"al":"left","mh":106},{"id":"s3n11","type":"resolved","x":62,"y":857,"w":326,"h0":67,"text":[{"t":"Access obtained ✓"}],"mh":67},{"id":"s3n12","type":"title","x":43,"y":40,"w":730,"h0":48,"text":[{"t":"Algorithm 2 — Obtaining labs"}]}],"edges":[{"id":"s3e13","style":"elbow","from":"s3n2","to":"s3n3","fs":"b","ts":"t"},{"id":"s3e14","style":"elbow","from":"s3n3","to":"s3n1","fs":"r","ts":"l","label":"Yes"},{"id":"s3e15","style":"elbow","from":"s3n3","to":"s3n4","fs":"b","ts":"t","label":"No"},{"id":"s3e16","style":"elbow","from":"s3n4","to":"s3n5","fs":"r","ts":"l","label":"Yes"},{"id":"s3e17","style":"elbow","from":"s3n4","to":"s3n6","fs":"b","ts":"t","label":"No"},{"id":"s3e18","style":"elbow","from":"s3n6","to":"s3n7","fs":"r","ts":"l","label":"Yes"},{"id":"s3e19","style":"elbow","from":"s3n6","to":"s3n8","fs":"b","ts":"t","label":"No"},{"id":"s3e20","style":"elbow","from":"s3n8","to":"s3n9","fs":"b","ts":"t"},{"id":"s3e21","style":"elbow","from":"s3n9","to":"s3n10","fs":"r","ts":"l","label":"Yes"},{"id":"s3e22","style":"elbow","from":"s3n9","to":"s3n11","fs":"b","ts":"t","label":"No"}]},{"id":"p4","name":"3 · Extravasation","bg":"#FFFFFF","nodes":[{"id":"s4n1","type":"start","x":245,"y":103,"w":326,"h0":67,"text":[{"t":"Concern with an existing PIV. The PIV looks red, swollen, or has caused harm/pain."}],"mh":67},{"id":"s4n2","type":"decision","x":259,"y":203,"w":298,"h0":96,"text":[{"t":"Signs of Extravasation?"}]},{"id":"s4n3","type":"action","x":210,"y":321,"w":192,"h0":138,"text":[{"t":"Notify your neighboring nurse, charge nurse, or another resource for a second set of eyes and stop the infusion."}],"shape":"round","mh":138},{"id":"s4n4","type":"consult","x":32,"y":937,"w":750,"h0":91,"text":[{"t":"VAT and CWON needs to be consulted, per policy, for all extravastions with harm, 60%+ swelling, or with a red drug infusate. A RLDatix (SERS) report should also be submitted.","b":1}],"fs":16.0,"mh":91},{"id":"s4n5","type":"action","x":550,"y":564,"w":236,"h0":167,"text":[{"t":"If there is a wound, utilize CWON/pediatric surgery for care recommendations. If concern for compartment syndrome, notify orthopedic or plastic surgery."}],"shape":"round","mh":167},{"id":"s4n6","type":"action","x":30,"y":564,"w":236,"h0":167,"text":[{"t":"All extravasations should be documented in the Lines flowsheet upon the initial assessment and measured (x/y x100). Follow the Extravasation Management steps detailed in the "},{"t":"administrative policy","u":"https://luriechildrens.sharepoint.com/:b:/s/ExtravasationStation/IQBsvAD9xkT_Qq7Fb368pVJOAchP9JEmM8ZKUrEWpoNBF1Q?e=4XnL1Z"},{"t":" on the "},{"t":"Extravasation SharePoint site","u":"https://luriechildrens.sharepoint.com/sites/ExtravasationStation/SitePages/OrgHome.aspx"}],"shape":"round","mh":167},{"id":"s4n7","type":"action","x":32,"y":768,"w":750,"h0":149,"text":[{"t":"Resources: ","b":1},{"t":"\nHyaluronidase education (find it in your Pyxis!)\nInitial wound care reference\nRed, yellow, green drug list\nExtravasation Checklist\nPIVIE FAQs\nLexicomp recommendations for treatment"}],"shape":"round","al":"left","mh":149},{"id":"s4n8","type":"action","x":290,"y":564,"w":236,"h0":167,"text":[{"t":"Treat the extravasation if recommended. Consult the Extravasation Management Policy, Lexicomp, VAT, and the provider."}],"shape":"round","mh":167},{"id":"s4n9","type":"consult","x":423,"y":321,"w":192,"h0":138,"text":[{"t":"Consult VAT and the LIP if you are unsure if there is an extravasation or a wound."}],"mh":138},{"id":"s4n10","type":"resolved","x":626,"y":217,"w":165,"h0":68,"text":[{"t":"Off the pathway"}],"fs":14.0,"mh":68},{"id":"s4n11","type":"title","x":43,"y":40,"w":730,"h0":48,"text":[{"t":"Algorithm 3 — Extravasation Concern"}]},{"id":"s4n12","type":"text","x":358,"y":448,"w":108,"h0":59,"text":[{"t":"Extravasation determined","b":1}],"tc":"#5B6B6E","fs":12.0,"al":"center"}],"edges":[{"id":"s4e13","style":"elbow","from":"s4n1","to":"s4n2","fs":"b","ts":"t","label":"Yes"},{"id":"s4e14","style":"elbow","from":"s4n2","to":"s4n3","fs":"b","ts":"t"},{"id":"s4e15","style":"elbow","from":"s4n2","to":"s4n9","fs":"b","ts":"t"},{"id":"s4e16","style":"elbow","from":"s4n2","to":"s4n10","fs":"r","ts":"l","label":"No"},{"id":"s4e17","style":"elbow","from":"s4n3","to":"s4n12","fs":"b","ts":"l"},{"id":"s4e18","style":"elbow","from":"s4n9","to":"s4n12","fs":"b","ts":"r"}]},{"id":"p5","name":"4 · CVC concerns","bg":"#FFFFFF","nodes":[{"id":"s5n1","type":"start","x":32,"y":104,"w":153,"h0":180,"text":[{"t":"CVC dressing concern (unocclusive, bleeding, oozing, etc.)"}],"mh":180},{"id":"s5n2","type":"start","x":32,"y":515,"w":153,"h0":180,"text":[{"t":"CVC Removal"}],"fs":14.0,"mh":180},{"id":"s5n3","type":"start","x":32,"y":310,"w":153,"h0":180,"text":[{"t":"CVC Malfunction"}],"fs":14.0,"mh":180},{"id":"s5n4","type":"start","x":32,"y":721,"w":153,"h0":180,"text":[{"t":"CVC Line Repair"}],"fs":14.0,"mh":180},{"id":"s5n5","type":"action","x":220,"y":146,"w":341,"h0":106,"text":[{"t":"Follow CASI algorithm ","b":1},{"t":"\n"},{"t":"and ask for support from appropriate resources (other RNs, VAT, CWON, or LIPs)","b":1}],"shape":"round","tc":"#026B77","mh":106},{"id":"s5n6","type":"action","x":219,"y":355,"w":341,"h0":106,"text":[{"t":"Follow Malfunction and Occlusion algorithm per procedure and LIP orders. ","b":1},{"t":"\n\n"},{"t":"CVC Malfunction and Occlusion Policy","b":1,"u":"https://lns-media.lww.com/custimages/inst_4733/pdfs/VGaTzj41EghIz4pufC4M.pdf"}],"shape":"round","tc":"#026B77","mh":106},{"id":"s5n7","type":"action","x":219,"y":554,"w":341,"h0":106,"text":[{"t":"Follow CVC Removal Policy","b":1},{"t":"\n\n"},{"t":"CVC Removal Policy","b":1,"u":"https://lns-media.lww.com/custimages/inst_4733/pdfs/BUF2XnzXNxAo8Ko4x0Y3.pdf"}],"shape":"round","tc":"#026B77","mh":106},{"id":"s5n8","type":"action","x":219,"y":758,"w":341,"h0":106,"text":[{"t":"Consult VAT once a CVC line repair is needed.","b":1},{"t":"\n\n"},{"t":"CVC Line Repair Policy","b":1,"u":"https://lns-media.lww.com/custimages/inst_4733/pdfs/63nz25dtxOPJKFRB5nQv.pdf"}],"shape":"round","tc":"#026B77","mh":106},{"id":"s5n9","type":"title","x":43,"y":40,"w":730,"h0":48,"text":[{"t":"Algorithm 4 — CVC concerns"}]}],"edges":[{"id":"s5e10","style":"elbow","from":"s5n1","to":"s5n1","fs":"r","ts":"r"},{"id":"s5e11","style":"elbow","from":"s5n1","to":"s5n5","fs":"r","ts":"l","label":"Yes"},{"id":"s5e12","style":"elbow","from":"s5n3","to":"s5n6","fs":"r","ts":"l","label":"Yes"},{"id":"s5e13","style":"elbow","from":"s5n2","to":"s5n7","fs":"r","ts":"l","label":"Yes"},{"id":"s5e14","style":"elbow","from":"s5n4","to":"s5n8","fs":"r","ts":"l","label":"Yes"}]},{"id":"p6","name":"5 · PIV malfunction","bg":"#FFFFFF","nodes":[{"id":"s6n1","type":"action","x":431,"y":216,"w":341,"h0":106,"text":[{"t":"Notify your neighboring nurse, charge nurse, EDP, or another resource for help to retape the IV. One individual should support the child and the IV while the other person re-tapes. No tape should be circumferential."}],"shape":"round","al":"left","mh":106},{"id":"s6n2","type":"start","x":62,"y":123,"w":326,"h0":67,"text":[{"t":"The PIV isn’t functioning and the tape is soiled, unocclusive, or circumferential!"}],"mh":67},{"id":"s6n3","type":"decision","x":77,"y":221,"w":298,"h0":96,"text":[{"t":"Is the tape the issue?"}]},{"id":"s6n4","type":"decision","x":77,"y":355,"w":298,"h0":96,"text":[{"t":"Is the IV occluded?"}]},{"id":"s6n5","type":"action","x":432,"y":346,"w":341,"h0":115,"text":[{"t":"Check for patency while flushing the IV or obtaining blood return. If the IV remains occluded, remove the IV."}],"shape":"round","al":"left","mh":115},{"id":"s6n6","type":"decision","x":77,"y":490,"w":298,"h0":96,"text":[{"t":"Unsure of functionality of\nyour IV and have purpose for access?"}]},{"id":"s6n7","type":"consult","x":432,"y":475,"w":341,"h0":125,"text":[{"t":"Escalate to VAT","b":1}],"al":"left","mh":125},{"id":"s6n8","type":"title","x":43,"y":40,"w":730,"h0":48,"text":[{"t":"Algorithm 5 — PIV malfunction"}]}],"edges":[{"id":"s6e9","style":"elbow","from":"s6n2","to":"s6n3","fs":"b","ts":"t"},{"id":"s6e10","style":"elbow","from":"s6n3","to":"s6n1","fs":"r","ts":"l","label":"Yes"},{"id":"s6e11","style":"elbow","from":"s6n3","to":"s6n4","fs":"b","ts":"t","label":"No"},{"id":"s6e12","style":"elbow","from":"s6n4","to":"s6n5","fs":"r","ts":"l","label":"Yes"},{"id":"s6e13","style":"elbow","from":"s6n4","to":"s6n6","fs":"b","ts":"t","label":"No"},{"id":"s6e14","style":"elbow","from":"s6n6","to":"s6n7","fs":"r","ts":"l","label":"Yes"}]},{"id":"p7","name":"Good practice","bg":"#FFFFFF","nodes":[{"id":"s7n1","type":"card","x":43,"y":105,"w":348,"h0":110,"text":[{"t":"Heat first\nPlace heat packs 5–10 min before assessing veins with a tourniquet."}],"mh":110},{"id":"s7n2","type":"card","x":396,"y":105,"w":348,"h0":110,"text":[{"t":"Two-person jobs\nUsing two people to place IVs, change CVC dressings or  retape IVs is safest for the patient."}],"mh":110},{"id":"s7n3","type":"card","x":43,"y":231,"w":348,"h0":110,"text":[{"t":"If in doubt, take it out\nPIVs are at risk of infiltrating at any point, but especially after long term use and after events where vesicants were infusing. Evaluate whether a PIV is still needed before replacing it."}],"mh":110},{"id":"s7n4","type":"card","x":396,"y":231,"w":348,"h0":110,"text":[{"t":"Ask the right questions\nIf you are unsure if the patient has the right type of access or if you are concerned about an extravasation, escalate your concerns."}],"mh":110},{"id":"s7n5","type":"card","x":43,"y":357,"w":348,"h0":110,"text":[{"t":"Protect access before procedures\nFor NPO / procedure patients, place the consult within ~1 h of when access is needed."}],"mh":110},{"id":"s7n6","type":"card","x":396,"y":357,"w":348,"h0":110,"text":[{"t":"Limit repeat attempts\nAfter a couple of unsuccessful tries, pause, involve the primary team, and "},{"t":"Consult VAT","b":1},{"t":"."}],"mh":110},{"id":"s7n7","type":"card","x":217,"y":504,"w":348,"h0":110,"text":[{"t":"If you are interested in learning more, see the "},{"t":"Infusion Therapy Standards of Practice","u":"https://luriechildrens.sharepoint.com/sites/hospitalaquiredconditions/Shared%20Documents/Forms/AllItems.aspx?id=%2Fsites%2Fhospitalaquiredconditions%2FShared%20Documents%2FHAC%5FPIVIE%2F06%2E%20Data%20%26%20Resources%2Finfusion%5Ftherapy%5Fstandards%5Fof%5Fpractice%5F9th%2E1%2Epdf&parent=%2Fsites%2Fhospitalaquiredconditions%2FShared%20Documents%2FHAC%5FPIVIE%2F06%2E%20Data%20%26%20Resources"}],"hd":0,"mh":110},{"id":"s7n8","type":"title","x":43,"y":40,"w":730,"h0":48,"text":[{"t":"Good Practice"}]}],"edges":[]}]/*END_SEED*/;
+function vatProject() {
+  const p = { app: 'algorithm-studio', v: 1, title: 'VAT Resource Algorithm', size: 'letter-p', style: defaultStyle(), pages: JSON.parse(JSON.stringify(VAT_PAGES)) };
+  p.pages.forEach(pg => { pg.legend = Object.assign({ show: false, x: 60, y: 100 }, pg.legend || {}); });
+  migrate(p);
+  const keep = P; P = p;                       // boxes were hand-sized in PowerPoint: keep each box's centre, then let text decide the height
+  try { p.pages.forEach(pg => { bc = new Map(); pg.nodes.forEach(n => { if (n.h0) { n.y = Math.round(n.y + (n.h0 - nodeBox(n).h) / 2); delete n.h0; } }); resolveOverlaps(pg, 20); }); }
+  finally { P = keep; bc = new Map(); }
+  return p;
+}
+
+/* ═══════════════ BOOT ═══════════════ */
+(function boot() {
+  let loaded = null;
+  try { const raw = localStorage.getItem(LS); if (raw) { const o = JSON.parse(raw); loaded = { P: migrate(o.P), cur: o.cur || 0 }; } } catch (e) { loaded = null; }
+  if (loaded) { P = loaded.P; cur = clamp(loaded.cur, 0, P.pages.length - 1); } else { P = vatProject(); cur = 0; }
+  const qp = new URLSearchParams(location.search); if (qp.has('fresh')) { P = vatProject(); cur = 0; } if (qp.has('p')) cur = clamp(+qp.get('p') || 0, 0, P.pages.length - 1);
+  snap(); renderAll(); fitView();
+  window.AS = { render, renderOverlay, renderInspector, blankProject, addNode, startEdit, commitEdit, applyLink, onEditInput, undo, redo, duplicateSelection, alignSel, resolveOverlaps, applyAct, deleteSelection, addPage, get sel() { return sel; }, set sel(v) { sel = v; }, get cur() { return cur; }, get P() { return P; }, buildPdf, buildScene, layoutText, extractFromPdf, migrate, setProject, vatProject, standaloneSvg, nodeBox, switchPage, get page() { return page(); }, openFile, W_R, W_B };
+})();
+</script>
+</body>
+</html>

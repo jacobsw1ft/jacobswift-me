@@ -16,6 +16,7 @@ that links to them all.
 ├── region-divider-usa/               N02 · Mapping
 ├── housing-cost-calculator/          N03 · Finance
 ├── key-driver-diagram/               N04 · Healthcare QI
+│   └── algorithm-studio/             clinical decision algorithms (PDF export / re-import)
 ├── expense-splitter/                 N05 · Everyday
 └── safe-steps/                       N06 · Healthcare
 ```
