@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>As the Crow Flies</title>
+<meta name="description" content="Measure straight-line distance between any points on Earth. No roads, no snapping.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1a1d21; --muted: #6b7280; --line: #d9dde3;
+    --accent: #e4572e; --panel-shadow: 0 4px 18px rgba(0,0,0,.18);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1b1e23; --fg: #eef0f3; --muted: #9aa3af; --line: #343a43; --panel-shadow: 0 4px 18px rgba(0,0,0,.5); }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--fg);
+    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  #map { position: absolute; inset: 0; }
+  #map.crosshair, #map.crosshair .leaflet-interactive { cursor: crosshair; }
+
+  .panel { position: absolute; z-index: 1000; background: var(--bg); color: var(--fg);
+    border-radius: 12px; box-shadow: var(--panel-shadow); padding: 12px; }
+  #controls { top: 12px; left: 56px; width: min(360px, calc(100vw - 72px)); display: flex; flex-direction: column; gap: 10px; }
+  #results { bottom: 24px; left: 12px; right: 12px; margin: 0 auto; max-width: 560px;
+    display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: baseline; justify-content: center; }
+
+  #more { display: flex; flex-direction: column; gap: 10px; }
+  #more[hidden] { display: none; }
+  .row.nowrap { flex-wrap: nowrap; }
+  #controls { gap: 10px; padding: 8px; }
+  #more:not([hidden]) { padding: 4px 4px 4px; }
+  #toggle { transition: transform .15s; }
+  #toggle[aria-expanded="true"] { transform: rotate(180deg); }
+  #undo, #redo, #toggle, #go { padding: 6px 9px; }
+  h1 { font-size: 15px; margin: 0; letter-spacing: .01em; }
+  h1 span { color: var(--accent); }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; border-right: 1px solid var(--line); border-radius: 0; }
+  .seg button:last-child { border-right: 0; }
+  button, select, input[type=search] { font: inherit; color: var(--fg); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--muted); }
+  button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .4; cursor: default; }
+  input[type=search] { flex: 1; min-width: 0; }
+  .hint { color: var(--muted); font-size: 12px; }
+
+  .stat { display: flex; flex-direction: column; align-items: center; }
+  .stat b { font-size: 26px; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .stat.small b { font-size: 16px; }
+  .stat span { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+  .time { width: 100%; text-align: center; color: var(--muted); font-size: 12px; }
+
+  .pt { width: 16px; height: 16px; border-radius: 50%; background: var(--accent);
+    border: 3px solid #fff; box-shadow: 0 1px 5px rgba(0,0,0,.5); }
+  .pt.first { background: #1f9d55; }
+  .mid { width: 10px; height: 10px; border-radius: 50%; background: #fff; border: 2px solid var(--accent); opacity: .85; cursor: copy; }
+  .seglabel { background: rgba(255,255,255,.92); color: #1a1d21; border-radius: 6px; padding: 1px 6px;
+    font-size: 11px; font-weight: 600; white-space: nowrap; box-shadow: 0 1px 3px rgba(0,0,0,.3);
+    transform: translate(-50%, -140%); width: max-content; pointer-events: none; }
+  .toast { position: absolute; top: 12px; right: 12px; z-index: 1001; background: var(--fg); color: var(--bg);
+    padding: 8px 14px; border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div id="map" class="crosshair"></div>
+
+<div id="controls" class="panel">
+  <div class="row nowrap">
+    <input id="search" type="search" placeholder="Search a place…" aria-label="Search a place">
+    <button id="go" title="Search">Go</button>
+    <button id="undo" title="Undo (Ctrl/Cmd+Z)" aria-label="Undo">↶</button>
+    <button id="redo" title="Redo (Ctrl/Cmd+Shift+Z)" aria-label="Redo">↷</button>
+    <button id="toggle" title="Show options" aria-label="Show options" aria-expanded="false" aria-controls="more">▾</button>
+  </div>
+  <div id="more" hidden>
+  <h1>As the <span>Crow</span> Flies</h1>
+  <div class="row">
+    <div class="seg" id="modes">
+      <button data-mode="path" class="on" title="Open path">Path</button>
+      <button data-mode="loop" title="Closed loop with area">Loop</button>
+      <button data-mode="radius" title="Circle around a point">Radius</button>
+    </div>
+    <select id="unit" aria-label="Units">
+      <option value="mi">miles</option>
+      <option value="km">km</option>
+      <option value="nmi">nautical mi</option>
+      <option value="ft">feet</option>
+      <option value="m">meters</option>
+    </select>
+  </div>
+  <div class="row">
+    <button id="clear">Clear</button>
+    <button id="share">Copy link</button>
+    <select id="export" aria-label="Export">
+      <option value="">Export…</option>
+      <option value="geojson">GeoJSON</option>
+      <option value="gpx">GPX</option>
+    </select>
+  </div>
+  <div class="row">
+    <label class="hint" for="speed">Time at</label>
+    <select id="speed">
+      <option value="3">walking (3 mph)</option>
+      <option value="6">running (6 mph)</option>
+      <option value="12">biking (12 mph)</option>
+      <option value="60">driving (60 mph)</option>
+      <option value="500">flying (500 mph)</option>
+    </select>
+  </div>
+  <div class="hint" id="hint">Click the map to drop points. Drag a point to move it, drag or click a white dot to add a bend, click an existing point to remove it.</div>
+  </div>
+</div>
+
+<div id="results" class="panel" aria-live="polite"></div>
+<div id="toast" class="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Turf.js/6.5.0/turf.min.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  // ---------- state ----------
+  const M_PER = { m: 1, km: 1000, mi: 1609.344, nmi: 1852, ft: 0.3048 };
+  const state = { mode: 'path', unit: 'mi', speed: 3, points: [] }; // points: [lat, lng]
+
+  // ---------- map ----------
+  const map = L.map('map', { zoomControl: true, worldCopyJump: true, doubleClickZoom: false }).setView([39.5, -98.35], 4);
+  const street = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' });
+  const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 19, attribution: 'Tiles &copy; Esri' });
+  street.addTo(map);
+  L.control.layers({ Street: street, Satellite: sat }, null, { position: 'topright' }).addTo(map);
+  L.control.scale({ imperial: true, metric: true }).addTo(map);
+
+  const lineLayer = L.layerGroup().addTo(map);   // lines, labels, midpoints, circle
+  const markerLayer = L.layerGroup().addTo(map); // draggable vertices
+  const midLayer = L.layerGroup().addTo(map);    // draggable midpoint handles
+  let dragging = false;
+  // undo/redo history (snapshots of points)
+  const hist = []; let hIdx = -1; let restoring = false;
+  function pushHistory() {
+    const snap = JSON.stringify(state.points);
+    if (hIdx >= 0 && hist[hIdx] === snap) return;
+    hist.length = hIdx + 1; hist.push(snap); hIdx++;
+    if (hist.length > 200) { hist.shift(); hIdx--; }
+  }
+  function goHistory(step) {
+    const n = hIdx + step; if (n < 0 || n >= hist.length) return;
+    hIdx = n; state.points = JSON.parse(hist[hIdx]);
+    if (state.mode === 'radius' && state.points.length > 2) state.points.length = 2;
+    restoring = true; render(); restoring = false;
+  }
+
+  // ---------- geometry ----------
+  const toRad = d => d * Math.PI / 180, toDeg = r => r * 180 / Math.PI;
+
+  function distM(a, b) {
+    return turf.distance([a[1], a[0]], [b[1], b[0]], { units: 'meters' });
+  }
+
+  // Great-circle interpolation, returns [lat,lng] list with continuous longitudes
+  function arc(a, b) {
+    const d = distM(a, b);
+    const n = Math.max(2, Math.min(200, Math.ceil(d / 50000)));
+    const φ1 = toRad(a[0]), λ1 = toRad(a[1]), φ2 = toRad(b[0]), λ2 = toRad(b[1]);
+    const δ = d / 6371008.8;
+    const out = [];
+    let prevLng = a[1];
+    for (let i = 0; i <= n; i++) {
+      let lat, lng;
+      if (δ < 1e-9) { lat = a[0]; lng = a[1]; }
+      else {
+        const f = i / n, A = Math.sin((1 - f) * δ) / Math.sin(δ), B = Math.sin(f * δ) / Math.sin(δ);
+        const x = A * Math.cos(φ1) * Math.cos(λ1) + B * Math.cos(φ2) * Math.cos(λ2);
+        const y = A * Math.cos(φ1) * Math.sin(λ1) + B * Math.cos(φ2) * Math.sin(λ2);
+        const z = A * Math.sin(φ1) + B * Math.sin(φ2);
+        lat = toDeg(Math.atan2(z, Math.hypot(x, y)));
+        lng = toDeg(Math.atan2(y, x));
+      }
+      while (lng - prevLng > 180) lng -= 360;
+      while (lng - prevLng < -180) lng += 360;
+      prevLng = lng;
+      out.push([lat, lng]);
+    }
+    return out;
+  }
+
+  function midpoint(a, b) {
+    const m = turf.midpoint([a[1], a[0]], [b[1], b[0]]).geometry.coordinates;
+    return [m[1], m[0]];
+  }
+
+  function segments() {
+    const p = state.points, segs = [];
+    if (state.mode === 'radius') return segs;
+    for (let i = 0; i < p.length - 1; i++) segs.push([i, i + 1]);
+    if (state.mode === 'loop' && p.length > 2) segs.push([p.length - 1, 0]);
+    return segs;
+  }
+
+  // ---------- formatting ----------
+  function fmt(meters, unit) {
+    unit = unit || state.unit;
+    const v = meters / M_PER[unit];
+    const digits = v >= 1000 ? 0 : v >= 100 ? 1 : v >= 1 ? 2 : 3;
+    return v.toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: v >= 1 ? Math.min(digits, 1) : 0 }) + ' ' + unit;
+  }
+  function fmtArea(m2) {
+    const u = state.unit;
+    if (u === 'mi' || u === 'nmi') return (m2 / 2589988.11).toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' sq mi';
+    if (u === 'ft') return (m2 / 4046.8564).toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' acres';
+    if (u === 'm') return Math.round(m2).toLocaleString() + ' m²';
+    return (m2 / 1e6).toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' km²';
+  }
+  function fmtTime(hours) {
+    if (!isFinite(hours)) return '';
+    const mins = hours * 60;
+    if (mins < 1) return '< 1 min';
+    if (mins < 120) return Math.round(mins) + ' min';
+    if (hours < 48) return Math.floor(hours) + ' h ' + Math.round((hours % 1) * 60) + ' min';
+    return (hours / 24).toFixed(1) + ' days';
+  }
+
+  // ---------- rendering ----------
+  function icon(cls) {
+    const s = cls === 'mid' ? 10 : 16;
+    return L.divIcon({ className: '', html: '<div class="' + cls + '"></div>', iconSize: [s, s], iconAnchor: [s / 2, s / 2] });
+  }
+
+  function renderLines() {
+    lineLayer.clearLayers();
+    if (!dragging) midLayer.clearLayers();
+    const p = state.points;
+    let total = 0;
+
+    if (state.mode === 'radius') {
+      if (p.length === 2) {
+        const r = distM(p[0], p[1]);
+        total = r;
+        L.circle(p[0], { radius: r, color: '#e4572e', weight: 2, fillOpacity: .12, interactive: false }).addTo(lineLayer);
+        L.polyline(arc(p[0], p[1]), { color: '#e4572e', weight: 3, interactive: false }).addTo(lineLayer);
+      }
+    } else {
+      segments().forEach(([i, j]) => {
+        const d = distM(p[i], p[j]);
+        total += d;
+        L.polyline(arc(p[i], p[j]), { color: '#e4572e', weight: 3, interactive: false }).addTo(lineLayer);
+        if (!dragging) addMidHandle(midpoint(p[i], p[j]), j === 0 ? p.length : j);
+      });
+      if (state.mode === 'loop' && p.length > 2) {
+        const poly = turf.polygon([[...p.map(q => [q[1], q[0]]), [p[0][1], p[0][0]]]]);
+        L.polygon(p, { stroke: false, fillColor: '#e4572e', fillOpacity: .12, interactive: false }).addTo(lineLayer);
+        state._area = turf.area(poly);
+      }
+    }
+    state._total = total;
+    renderResults();
+    writeHash();
+  }
+
+  // Midpoint handle: grab it and pull to create a new vertex that follows the cursor
+  function addMidHandle(mid, idx) {
+    const m = L.marker(mid, { icon: icon('mid'), draggable: true, zIndexOffset: -100, keyboard: false });
+    m.on('click', e => { L.DomEvent.stopPropagation(e); state.points.splice(idx, 0, mid); render(); });
+    m.on('dragstart', () => {
+      dragging = true;
+      state.points.splice(idx, 0, mid);
+      m.setZIndexOffset(1000);
+      renderMarkers();
+    });
+    m.on('drag', e => { const ll = e.target.getLatLng(); state.points[idx] = [ll.lat, ll.lng]; renderLines(); });
+    m.on('dragend', () => {
+      dragging = false;
+      const ll = m.getLatLng(); state.points[idx] = [ll.lat, wrapLng(ll.lng)];
+      render();
+    });
+    m.addTo(midLayer);
+  }
+
+  function addLabel(latlng, text) {
+    L.marker(latlng, { icon: L.divIcon({ className: '', html: '<div class="seglabel">' + text + '</div>', iconSize: [0, 0] }),
+      interactive: false, keyboard: false }).addTo(lineLayer);
+  }
+
+  function renderMarkers() {
+    markerLayer.clearLayers();
+    state.points.forEach((pt, i) => {
+      const m = L.marker(pt, { draggable: true, icon: icon(i === 0 ? 'pt first' : 'pt'), keyboard: false });
+      m.on('drag', e => { const ll = e.target.getLatLng(); state.points[i] = [ll.lat, ll.lng]; renderLines(); });
+      m.on('dragend', () => { state.points[i] = [m.getLatLng().lat, wrapLng(m.getLatLng().lng)]; render(); });
+      m.on('click', e => { L.DomEvent.stopPropagation(e); state.points.splice(i, 1); render(); });
+      m.addTo(markerLayer);
+    });
+  }
+
+  function renderResults() {
+    const el = document.getElementById('results');
+    const p = state.points;
+    const total = state._total || 0;
+    let html = '';
+    if (!p.length) {
+      html = '<span class="hint">Distance will show up here.</span>';
+    } else if (state.mode === 'radius') {
+      if (p.length < 2) html = '<span class="hint">Click a second point to set the radius.</span>';
+      else {
+        const area = Math.PI * total * total;
+        html = stat(fmt(total), 'Radius') + stat(fmt(total * 2), 'Diameter', 1) + stat(fmtArea(area), 'Area', 1);
+      }
+    } else {
+      html = stat(fmt(total), state.mode === 'loop' && p.length > 2 ? 'Perimeter' : 'Total distance');
+      if (p.length > 1) {
+        const direct = distM(p[0], p[p.length - 1]);
+        if (state.mode === 'path' && p.length > 2) html += stat(fmt(direct), 'Start to end', 1);
+        if (state.mode === 'loop' && p.length > 2) html += stat(fmtArea(state._area || 0), 'Area', 1);
+        html += stat(String(segments().length), segments().length === 1 ? 'Segment' : 'Segments', 1);
+      }
+    }
+    if (total > 0) {
+      const hrs = (total / 1609.344) / state.speed;
+      html += '<div class="time">' + fmtTime(hrs) + ' at ' + document.getElementById('speed').selectedOptions[0].text + '</div>';
+    }
+    el.innerHTML = html;
+    document.getElementById('undo').disabled = hIdx <= 0;
+    document.getElementById('redo').disabled = hIdx >= hist.length - 1;
+    document.getElementById('clear').disabled = !p.length;
+  }
+  function stat(v, label, small) {
+    return '<div class="stat' + (small ? ' small' : '') + '"><b>' + v + '</b><span>' + label + '</span></div>';
+  }
+
+  function render() { if (!restoring) pushHistory(); renderMarkers(); renderLines(); }
+
+  function wrapLng(l) { return ((l + 180) % 360 + 360) % 360 - 180; }
+
+  // ---------- interaction ----------
+  map.on('click', e => {
+    const pt = [e.latlng.lat, wrapLng(e.latlng.lng)];
+    if (state.mode === 'radius' && state.points.length >= 2) state.points.length = 1;
+    state.points.push(pt);
+    render();
+  });
+
+  document.getElementById('modes').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    setMode(b.dataset.mode);
+    if (state.mode === 'radius' && state.points.length > 2) state.points.length = 2;
+    render();
+  });
+  function setMode(m) {
+    state.mode = m;
+    document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
+  }
+
+  document.getElementById('unit').addEventListener('change', e => { state.unit = e.target.value; renderLines(); });
+  document.getElementById('speed').addEventListener('change', e => { state.speed = +e.target.value; renderResults(); });
+  document.getElementById('undo').addEventListener('click', () => goHistory(-1));
+  document.getElementById('redo').addEventListener('click', () => goHistory(1));
+  document.getElementById('toggle').addEventListener('click', e => {
+    const more = document.getElementById('more'), open = more.hidden;
+    more.hidden = !open;
+    e.currentTarget.setAttribute('aria-expanded', String(open));
+    e.currentTarget.title = e.currentTarget.ariaLabel = open ? 'Hide options' : 'Show options';
+  });
+  document.getElementById('clear').addEventListener('click', () => { state.points = []; render(); });
+  document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); goHistory(e.shiftKey ? 1 : -1); }
+    else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); goHistory(1); }
+  });
+
+  // search (Nominatim)
+  async function search() {
+    const q = document.getElementById('search').value.trim(); if (!q) return;
+    try {
+      const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(q));
+      const j = await r.json();
+      if (!j.length) return toast('No results for "' + q + '"');
+      const b = j[0].boundingbox.map(Number);
+      map.fitBounds([[b[0], b[2]], [b[1], b[3]]], { maxZoom: 14 });
+    } catch (err) { toast('Search failed'); }
+  }
+  document.getElementById('go').addEventListener('click', search);
+  document.getElementById('search').addEventListener('keydown', e => { if (e.key === 'Enter') search(); });
+
+  // share + export
+  document.getElementById('share').addEventListener('click', async () => {
+    writeHash();
+    try { await navigator.clipboard.writeText(location.href); toast('Link copied'); }
+    catch (e) { toast('Copy the URL from the address bar'); }
+  });
+  document.getElementById('export').addEventListener('change', e => {
+    const kind = e.target.value; e.target.value = '';
+    if (!kind || !state.points.length) return;
+    const coords = state.points.map(q => [q[1], q[0]]);
+    if (state.mode === 'loop' && coords.length > 2) coords.push(coords[0]);
+    if (kind === 'geojson') {
+      const geom = coords.length === 1 ? { type: 'Point', coordinates: coords[0] }
+        : (state.mode === 'loop' && coords.length > 3) ? { type: 'Polygon', coordinates: [coords] }
+        : { type: 'LineString', coordinates: coords };
+      download('crow.geojson', JSON.stringify({ type: 'Feature', properties: { mode: state.mode }, geometry: geom }, null, 2), 'application/geo+json');
+    } else {
+      const trk = coords.map(c => '<trkpt lat="' + c[1] + '" lon="' + c[0] + '"/>').join('');
+      download('crow.gpx', '<?xml version="1.0"?><gpx version="1.1" creator="As the Crow Flies" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Crow flight</name><trkseg>' + trk + '</trkseg></trk></gpx>', 'application/gpx+xml');
+    }
+  });
+  function download(name, text, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  function toast(msg) {
+    const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2000);
+  }
+
+  // ---------- URL hash ----------
+  function writeHash() {
+    const c = map.getCenter();
+    const parts = ['m=' + state.mode, 'u=' + state.unit, 's=' + state.speed,
+      'v=' + c.lat.toFixed(4) + ',' + c.lng.toFixed(4) + ',' + map.getZoom()];
+    if (state.points.length) parts.push('p=' + state.points.map(q => q[0].toFixed(5) + ',' + q[1].toFixed(5)).join(';'));
+    history.replaceState(null, '', '#' + parts.join('&'));
+  }
+  function readHash() {
+    const h = location.hash.slice(1); if (!h) return;
+    const o = {}; h.split('&').forEach(kv => { const i = kv.indexOf('='); if (i > 0) o[kv.slice(0, i)] = kv.slice(i + 1); });
+    if (['path', 'loop', 'radius'].includes(o.m)) setMode(o.m);
+    if (M_PER[o.u]) { state.unit = o.u; document.getElementById('unit').value = o.u; }
+    if (o.s && [...document.getElementById('speed').options].some(x => x.value === o.s)) { state.speed = +o.s; document.getElementById('speed').value = o.s; }
+    if (o.p) state.points = o.p.split(';').map(s => s.split(',').map(Number)).filter(a => a.length === 2 && a.every(isFinite));
+    if (o.v) { const [la, ln, z] = o.v.split(',').map(Number); if ([la, ln, z].every(isFinite)) map.setView([la, ln], z); }
+    else if (state.points.length) map.fitBounds(L.latLngBounds(state.points).pad(.3));
+  }
+  map.on('moveend', writeHash);
+
+  readHash();
+  render();
+})();
+</script>
+</body>
+</html>
